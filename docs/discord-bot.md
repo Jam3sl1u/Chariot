@@ -65,6 +65,9 @@ Existing columns may be reordered; code maps them by header name.
 | Drivers | `isActive` | Admin; blank/TRUE means active, FALSE disables asks/replies. |
 | Drivers | `availabilityWeek`, `askedWeek`, `askMessageId`, `respondedWeek` | Bot; scopes/reset/reply context for each week. |
 | Drivers | `signupStatus` | Bot. `PENDING` = a placeholder created by a reaction (4 seats until they finish sign-up); `COMPLETE` = they submitted the form or an admin added the row. Blank is treated as complete. Filter on `PENDING` to see who still owes a sign-up. |
+| RideRequests | `source` | Web app. `WEB` when the request was made in the portal or by an admin in the dashboard; blank for a Discord reaction. `/rides sync` skips `WEB` requests, since they have no reaction to reconcile. |
+| Zones | `latitude`, `longitude` | `npm run seed:routing-data`, or an admin in the web app. Used for distance fallback in matching and for the dashboard map. |
+| Accounts (tab) | all columns | Web app sign-ins; see [web-app.md](web-app.md). Leave this tab alone. |
 | Schedules | all columns | See "Scheduled jobs" below. |
 | Assignments | `unassignedReason`, `assignmentStatus` | Assignment script. Status is `ASSIGNED`, `UNASSIGNED`, or `CANCELLED`; cancelled rows remain as history but do not occupy a seat. |
 

@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "chariot-web-demo", "runtimeExecutable": "npm", "runtimeArgs": ["run", "web:demo"], "port": 8787 }
+  ]
+}

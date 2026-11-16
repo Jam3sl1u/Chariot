@@ -2,18 +2,10 @@ import { Collection, type Client, type Message, type MessageReaction, type User 
 import { DateTime } from 'luxon';
 import { Bot } from '../src/bot.js';
 import { Service } from '../src/service.js';
-import { columns, type Row, type Storage, type Tab } from '../src/sheets.js';
+import { type Row } from '../src/sheets.js';
+import { Memory } from '../src/memory.js';
 
-export class Memory implements Storage {
-  data = Object.fromEntries(Object.keys(columns).map(k => [k, []])) as unknown as Record<Tab, Row[]>;
-  writes: { tab: Tab; row: Row }[] = [];
-  async read(tab: Tab) { return { headers: [...columns[tab]], rows: structuredClone(this.data[tab]) }; }
-  async save(tab: Tab, row: Row, index?: number) {
-    this.writes.push({ tab, row: structuredClone(row) });
-    if (index === undefined) this.data[tab].push(structuredClone(row));
-    else this.data[tab][index] = { ...this.data[tab][index], ...row };
-  }
-}
+export { Memory };
 /** A Schedules row with every column present; pass only what the test cares about. */
 export function job(values: Row): Row {
   return { enabled: 'TRUE', message: '', command: '', channel: '', lastRunWeek: '', lastStatus: '', lastError: '', lastRunAt: '', attempts: '', attemptWeek: '', messageSentWeek: '', ...values } as Row;

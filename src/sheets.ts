@@ -6,20 +6,24 @@ export const columns = {
   Churches: ['churchId', 'churchName', 'discordGuildId', 'weeklyPostChannelId', 'driverAskChannelId', 'driverRoleId', 'timezone', 'weeklySendDay', 'weeklySendTime', 'weeklyMessageTemplate', 'driverAskMessageTemplate', 'registrationDmTemplate', 'activeMessageId', 'activeWeekDate', 'driverAskMessageId', 'driverAskWeek', 'availabilityResetWeek', 'assignmentCompletedWeek'],
   Members: ['memberId', 'churchId', 'name', 'discordId', 'zone', 'createdAt', 'phone', 'preferences', 'notificationPreference', 'profileStatus', 'canDrive', 'discordUsername'],
   Drivers: ['driverId', 'churchId', 'memberId', 'name', 'discordId', 'seatsAvailable', 'homeZone', 'isAvailableThisWeek', 'isActive', 'availabilityWeek', 'askedWeek', 'askMessageId', 'respondedWeek', 'signupStatus', 'discordUsername'],
-  Zones: ['zoneId', 'zoneName', 'zonePriorityOrder'],
-  RideRequests: ['requestId', 'churchId', 'weekDate', 'memberId', 'status', 'hasPlusOne', 'plusOneName', 'plusOnePhone', 'plusOnePromptId'],
+  Zones: ['zoneId', 'zoneName', 'zonePriorityOrder', 'latitude', 'longitude'],
+  RideRequests: ['requestId', 'churchId', 'weekDate', 'memberId', 'status', 'hasPlusOne', 'plusOneName', 'plusOnePhone', 'plusOnePromptId', 'source'],
   Assignments: ['weekDate', 'churchId', 'driverId', 'memberId', 'seatPosition', 'notified', 'unassignedReason', 'assignmentStatus'],
   Broadcasts: ['broadcastId', 'type', 'churches', 'greeting', 'greetingMessageId', 'greetingWeek'],
   Schedules: ['jobId', 'enabled', 'churchId', 'day', 'time', 'command', 'message', 'channel', 'lastRunWeek', 'lastStatus', 'lastError', 'lastRunAt', 'attempts', 'attemptWeek', 'messageSentWeek'],
+  /** Cached pickup-point distances, seeded by `npm run seed:routing-data`. Read by the assignment run. */
+  ZoneDistances: ['locationA', 'locationB', 'distanceFeet', 'distanceMiles'],
+  /** Web sign-ins (src/web). `passwordHash` and `resetCodeHash` are one-way hashes, never the secret itself. */
+  Accounts: ['accountId', 'phone', 'name', 'passwordHash', 'role', 'adminChurches', 'discordId', 'status', 'createdAt', 'lastLoginAt', 'resetCodeHash', 'resetExpiry', 'resetAttempts'],
 } as const;
 export type Tab = keyof typeof columns;
 /**
  * Informational columns: if the header has not been added yet (setup:sheets not run), the value is
  * skipped rather than failing the write, so a deploy can't break registration.
  */
-const softColumns = new Set(['canDrive', 'discordUsername']);
+const softColumns = new Set(['canDrive', 'discordUsername', 'source', 'latitude', 'longitude']);
 /** Tabs that are not scoped to one church, keyed by their own identifier column. */
-const sharedKey: Partial<Record<Tab, string>> = { Zones: 'zoneId', Broadcasts: 'broadcastId', Schedules: 'jobId' };
+const sharedKey: Partial<Record<Tab, string>> = { Zones: 'zoneId', Broadcasts: 'broadcastId', Schedules: 'jobId', ZoneDistances: 'locationA', Accounts: 'accountId' };
 export interface Table { headers: string[]; rows: Row[] }
 export interface Storage {
   read(tab: Tab): Promise<Table>;
@@ -74,6 +78,8 @@ export class Sheets implements Storage {
   async initialize() {
     await this.ensureTab('Broadcasts');
     await this.ensureTab('Schedules');
+    await this.ensureTab('ZoneDistances');
+    await this.ensureTab('Accounts');
     for (const tab of Object.keys(columns) as Tab[]) {
       const { headers } = await this.read(tab);
       const missing = columns[tab].filter(name => !headers.includes(name));
@@ -81,7 +87,7 @@ export class Sheets implements Storage {
     }
   }
 
-  // The one tab setup creates itself: it has no pre-existing data to preserve.
+  // Tabs setup creates itself: they have no pre-existing data to preserve.
   private async ensureTab(tab: Tab) {
     const { data } = await this.retry(() => this.api.spreadsheets.get({ spreadsheetId: this.sheetId, fields: 'sheets.properties.title' }));
     if (!data.sheets?.some(sheet => sheet.properties?.title === tab)) {

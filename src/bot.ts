@@ -9,7 +9,7 @@ import { columns, type Row, type Tab } from './sheets.js';
 import { Service, InputError, truth } from './service.js';
 import { broadcastProblems, parseBroadcast, tail } from './broadcast.js';
 import { weekDate } from './time.js';
-import { jobDue, MAX_ATTEMPTS, MESSAGE_LIMIT, parseJob, PENDING, renderMessage, UnconfirmedDeliveryError, type Job } from './schedule.js';
+import { jobDue, MAX_ATTEMPTS, MESSAGE_LIMIT, parseJob, PENDING, renderMessage, UnconfirmedDeliveryError, type Command, type Job } from './schedule.js';
 
 export const commands = [
   new SlashCommandBuilder().setName('register').setDescription('Learn how to register for church rides'),
@@ -456,6 +456,8 @@ export class Bot {
     for (const ride of requests.filter(r => r.weekDate === week)) {
       const member = members.find(m => m.memberId === ride.memberId);
       if (!member) continue;
+      // A request made on the web has no reaction to reconcile against.
+      if (ride.source === 'WEB') continue;
       if (!reactors.has(member.discordId) && ride.status === 'PENDING') await this.service.reaction(church, member.discordId, message.id, false);
     }
   }
@@ -638,6 +640,10 @@ export class Bot {
     const command = job.command;
     if (!command) return 'OK';
     if (command.kind === 'broadcast') return this.runScheduledBroadcast(command.name);
+    await this.runChurchCommand(command);
+    return 'OK';
+  }
+  private async runChurchCommand(command: Exclude<Command, { kind: 'broadcast' }>) {
     const done = await this.service.runChurch(command.churchId, async church => {
       if (command.kind === 'post') await this.post(church);
       else if (command.kind === 'sync') { await this.reconcile(church); await this.reconcileDrivers(church); }
@@ -645,7 +651,21 @@ export class Bot {
       return true;
     });
     if (!done) throw new InputError(`Church "${command.churchId}" is not configured.`);
-    return 'OK';
+  }
+  /** Sends one direct message on behalf of the web app (sign-in codes, assignment results). */
+  async notify(userId: string, content: string) { await this.dm(userId, content); }
+  /**
+   * Runs one admin command from outside Discord (the web dashboard), through the same code as the
+   * slash commands. A broadcast is posted in its churches' own channel and replaces a live block.
+   */
+  async runCommand(command: Command): Promise<string[]> {
+    if (command.kind !== 'broadcast') { await this.runChurchCommand(command); return ['Completed.']; }
+    const rows = (await this.service.broadcasts()).filter(row => row.broadcastId.trim() === command.name);
+    if (rows.length !== 1) throw new InputError(`Broadcast "${command.name}" must appear exactly once in the Broadcasts tab.`);
+    const spec = parseBroadcast(rows[0]);
+    const first = await this.service.resolveChurch(spec.churchIds[0]);
+    if (!first) throw new InputError(`Broadcast "${command.name}": church "${spec.churchIds[0]}" is not configured.`);
+    return this.runBroadcast(first.discordGuildId, spec.type === 'post' ? first.weeklyPostChannelId : first.driverAskChannelId, command.name);
   }
   /** Runs a Broadcasts row on a schedule. If another run already put this week's block live, leaves it alone. */
   private async runScheduledBroadcast(name: string): Promise<'OK' | 'SKIPPED'> {
