@@ -61,9 +61,10 @@ export function createWebServer(options: ServerOptions) {
         }
         const token = (req.headers.cookie ?? '').split(';').map(part => part.trim().split('=')).find(([name]) => name === COOKIE)?.[1];
         const forwarded = options.trustProxy ? String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim() : '';
-        const result = await app.handle({ method, path: url.pathname, body, token, ip: forwarded || req.socket.remoteAddress || 'unknown', headers: { 'x-chariot': String(req.headers['x-chariot'] ?? ''), 'x-chariot-csrf': String(req.headers['x-chariot-csrf'] ?? '') } });
+        const result = await app.handle({ method, path: url.pathname, query: url.searchParams, body, token, ip: forwarded || req.socket.remoteAddress || 'unknown', headers: { 'x-chariot': String(req.headers['x-chariot'] ?? ''), 'x-chariot-csrf': String(req.headers['x-chariot-csrf'] ?? '') } });
         const flags = `Path=/; HttpOnly; SameSite=Lax${options.secureCookies ? '; Secure' : ''}`;
         const cookie = result.session === null ? `${COOKIE}=; Max-Age=0; ${flags}` : result.session ? `${COOKIE}=${result.session.token}; ${flags}` : '';
+        if (result.redirect) { res.writeHead(302, { ...HEADERS, Location: result.redirect, 'Cache-Control': 'no-store' }); return res.end(); }
         return json(res, result.status, result.body, cookie ? { 'Set-Cookie': cookie } : {});
       }
       if (method !== 'GET' && method !== 'HEAD') return json(res, 405, { error: 'Method not allowed.' });

@@ -5,7 +5,7 @@ export type Row = Record<string, string>;
 export const columns = {
   Churches: ['churchId', 'churchName', 'discordGuildId', 'weeklyPostChannelId', 'driverAskChannelId', 'driverRoleId', 'timezone', 'weeklySendDay', 'weeklySendTime', 'weeklyMessageTemplate', 'driverAskMessageTemplate', 'registrationDmTemplate', 'activeMessageId', 'activeWeekDate', 'driverAskMessageId', 'driverAskWeek', 'availabilityResetWeek', 'assignmentCompletedWeek'],
   Members: ['memberId', 'churchId', 'name', 'discordId', 'zone', 'createdAt', 'phone', 'preferences', 'notificationPreference', 'profileStatus', 'canDrive', 'discordUsername', 'smsOptedOut'],
-  Drivers: ['driverId', 'churchId', 'memberId', 'name', 'discordId', 'seatsAvailable', 'homeZone', 'isAvailableThisWeek', 'isActive', 'availabilityWeek', 'askedWeek', 'askMessageId', 'respondedWeek', 'signupStatus', 'discordUsername'],
+  Drivers: ['driverId', 'churchId', 'memberId', 'name', 'discordId', 'seatsAvailable', 'homeZone', 'isAvailableThisWeek', 'isActive', 'availabilityWeek', 'askedWeek', 'askMessageId', 'respondedWeek', 'signupStatus', 'discordUsername', 'calendarRefreshToken', 'calendarEventId', 'calendarEventWeek'],
   Zones: ['zoneId', 'zoneName', 'zonePriorityOrder', 'latitude', 'longitude'],
   RideRequests: ['requestId', 'churchId', 'weekDate', 'memberId', 'status', 'hasPlusOne', 'plusOneName', 'plusOnePhone', 'plusOnePromptId', 'source'],
   Assignments: ['weekDate', 'churchId', 'driverId', 'memberId', 'seatPosition', 'notified', 'unassignedReason', 'assignmentStatus'],
@@ -25,7 +25,7 @@ export type Tab = keyof typeof columns;
  * Informational columns: if the header has not been added yet (setup:sheets not run), the value is
  * skipped rather than failing the write, so a deploy can't break registration.
  */
-export const softColumns = new Set(['canDrive', 'discordUsername', 'source', 'latitude', 'longitude', 'smsOptedOut']);
+export const softColumns = new Set(['canDrive', 'discordUsername', 'source', 'latitude', 'longitude', 'smsOptedOut', 'calendarRefreshToken', 'calendarEventId', 'calendarEventWeek']);
 /** Tabs that are not scoped to one church, keyed by their own identifier column. */
 export const sharedKey: Partial<Record<Tab, string>> = { Zones: 'zoneId', Broadcasts: 'broadcastId', Schedules: 'jobId', ZoneDistances: 'locationA', Accounts: 'accountId', NotificationLog: 'logId', WebhookEvents: 'eventId' };
 export interface Table { headers: string[]; rows: Row[] }

@@ -54,6 +54,8 @@ export class Bot {
   private broadcasting = new Set<string>();
   /** SMS and DM delivery for the scheduled `notify` and `message-drivers` commands. Set by the entry point. */
   notifier?: Notifier;
+  /** Runs after a scheduled publish, for follow-ups such as calendar sync. Must not throw. */
+  afterPublish?: (churchId: string) => Promise<unknown>;
   constructor(readonly client: Client, readonly service: Service) {}
 
   private report(context: string, error: unknown) {
@@ -664,6 +666,7 @@ export class Bot {
       return true;
     });
     if (!done) throw new InputError(`Church "${command.churchId}" is not configured.`);
+    if (command.kind === 'notify') await this.afterPublish?.(command.churchId);
   }
   /** Sends one direct message on behalf of the web app (sign-in codes, assignment results). */
   async notify(userId: string, content: string) { await this.dm(userId, content); }

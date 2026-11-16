@@ -169,6 +169,7 @@ export function PortalProfile() {
           <p className="small muted">Your phone number is how you sign in, so only a church admin can change it.</p>
           <PasswordForm />
         </section>
+        {session.config.calendar && state.data?.churches.some(church => church.driver) && <CalendarCard connected={state.data.calendarConnected} reload={state.reload} />}
         <section className="card stack tint-coral">
           <h2>Delete my account</h2>
           <p>This removes your name, phone and preferences, cancels any open ride request, and signs you out for good. Past rides stay in your church's counts without your name.</p>
@@ -223,5 +224,19 @@ function DeleteForm({ onDone }: { onDone: () => Promise<void> }) {
       <input className="input grow" type="password" autoComplete="current-password" required placeholder="Your password" aria-label="Your password" value={password} onChange={event => setPassword(event.target.value)} style={{ maxWidth: 280 }} />
       <button className="btn danger" disabled={!!busy}>Delete my account</button>
     </form>
+  );
+}
+function CalendarCard({ connected, reload }: { connected: boolean; reload: () => Promise<void> }) {
+  const { busy, run } = useAction();
+  const outcome = new URLSearchParams(location.search).get('calendar');
+  return (
+    <section className="card stack">
+      <div className="row between"><h2>Google Calendar</h2><span className={`pill ${connected ? 'ok' : 'quiet'}`}>{connected ? 'Connected' : 'Not connected'}</span></div>
+      {outcome === 'failed' && !connected && <div className="banner bad" role="alert">Google Calendar was not connected. Please try again.</div>}
+      <p>{connected ? 'When a week is published, your Sunday pickups appear on your calendar as an all-day event, and it updates if your riders change.' : 'Put your Sunday pickups on your own calendar. Chariot can only add and change its own events; it cannot read your calendar.'}</p>
+      {connected
+        ? <button className="btn" style={{ justifySelf: 'start' }} disabled={!!busy} onClick={() => void run('calendar', async () => { await api('/portal/calendar/disconnect', {}); await reload(); }, 'Calendar disconnected.')}>Disconnect</button>
+        : <button className="btn primary" style={{ justifySelf: 'start' }} disabled={!!busy} onClick={() => void run('calendar', async () => { const { url } = await api('/portal/calendar/connect', {}); location.href = url; })}>Connect Google Calendar</button>}
+    </section>
   );
 }

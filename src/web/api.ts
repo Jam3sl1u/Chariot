@@ -12,6 +12,7 @@ import {
 import { Notifier, optedOut } from '../services/notify.js';
 import { Telnyx } from '../services/sms.js';
 import { DistanceMatrix, GeoError, Geocoder } from '../services/geo.js';
+import { GoogleCalendar, syncCalendars } from '../services/calendar.js';
 import { askDriversByMessage, handleInboundSms } from '../services/sms-flows.js';
 import { moveRider, notifyAssignments, resetAssignments, runAssignments, statusOf } from './assign.js';
 
@@ -25,20 +26,24 @@ export interface WebOptions {
   /** Address lookup and driving distances for the pickup-location list. Each is optional. */
   geocoder?: Geocoder;
   distances?: DistanceMatrix;
+  /** Google Calendar sync for drivers. Optional. */
+  calendar?: GoogleCalendar;
   /** Verifies and reads Telnyx webhooks. Inbound texts are refused without it. */
   telnyx?: Telnyx;
   demo?: { outbox: { to: string; content: string; at: string }[]; accounts: { label: string; phone: string; password: string }[] };
   sessionMinutes?: number;
   clock?: () => number;
 }
-export interface WebRequest { method: string; path: string; body?: unknown; token?: string; headers: Record<string, string | undefined>; ip: string }
-export interface WebResponse { status: number; body: unknown; session?: Session | null }
+export interface WebRequest { method: string; path: string; query?: URLSearchParams; body?: unknown; token?: string; headers: Record<string, string | undefined>; ip: string }
+export interface WebResponse { status: number; body: unknown; session?: Session | null; redirect?: string }
 export class HttpError extends Error { constructor(readonly status: number, message: string) { super(message); } }
 
 type Access = 'public' | 'user' | 'admin' | 'super';
-interface Ctx { req: WebRequest; params: Record<string, string>; body: Record<string, unknown>; session?: Session; account?: Row; church?: Row; out: { session?: Session | null } }
+interface Ctx { req: WebRequest; params: Record<string, string>; body: Record<string, unknown>; session?: Session; account?: Row; church?: Row; out: { session?: Session | null; redirect?: string } }
 type Handler = (c: Ctx) => Promise<unknown>;
 const OTHER_ZONE = 'Other / Not Listed';
+/** Never sent to a browser, even a super-admin's: encrypted calendar tokens. */
+const SECRET_COLUMNS = new Set(['calendarRefreshToken']);
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const complete = (member: Row | undefined) => !!member && (member.profileStatus !== 'PENDING' || (!!member.name?.trim() && !!member.phone?.trim() && !!member.zone?.trim()));
 const text = (body: Record<string, unknown>, key: string, max = 200) => {
@@ -73,6 +78,8 @@ export class WebApp {
   private service: Service;
   private snapshot: Snapshot;
   private routes: { method: string; parts: string[]; access: Access; handler: Handler }[] = [];
+  /** One-time values that tie Google's answer to the session that asked. */
+  private calendarStates = new Map<string, { accountId: string; expires: number }>();
   private loginLimit: RateLimit; private codeLimit: RateLimit; private ipLimit: RateLimit;
 
   constructor(private options: WebOptions) {
@@ -103,7 +110,7 @@ export class WebApp {
         await this.authorize(c, route.access);
         const body = await route.handler(c);
         if (req.method !== 'GET') this.snapshot.clear();
-        return { status: 200, body: body ?? { ok: true }, session: out.session };
+        return out.redirect ? { status: 302, body: {}, session: out.session, redirect: out.redirect } : { status: 200, body: body ?? { ok: true }, session: out.session };
       }
       throw new HttpError(known ? 405 : 404, known ? 'Method not allowed.' : 'Not found.');
     } catch (error) {
@@ -189,7 +196,7 @@ export class WebApp {
     return {
       user: a ? { accountId: a.accountId, name: a.name, phone: a.phone, role: a.role, adminChurches: adminChurches(a), discordLinked: !!a.discordId } : null,
       csrf: c.session?.csrf ?? null, expires: c.session?.expires ?? null,
-      config: { demo: !!this.options.demo, demoAccounts: this.options.demo?.accounts ?? [], discord: !!this.options.bridge, sms: !!this.options.notifier?.sms, geocoding: !!this.options.geocoder, distanceMatrix: !!this.options.distances, canNotify: !!this.options.notifier && (this.options.notifier.sms || this.options.notifier.dm), sessionMinutes: this.sessions.idleMs / 60_000, minPassword: MIN_PASSWORD },
+      config: { demo: !!this.options.demo, demoAccounts: this.options.demo?.accounts ?? [], discord: !!this.options.bridge, sms: !!this.options.notifier?.sms, calendar: !!this.options.calendar, geocoding: !!this.options.geocoder, distanceMatrix: !!this.options.distances, canNotify: !!this.options.notifier && (this.options.notifier.sms || this.options.notifier.dm), sessionMinutes: this.sessions.idleMs / 60_000, minPassword: MIN_PASSWORD },
       churches: (await this.snapshot.rows('Churches')).filter(church => church.churchId).map(church => ({ churchId: church.churchId, churchName: church.churchName })),
       zones: await this.zoneNames(),
     };
@@ -235,7 +242,7 @@ export class WebApp {
     })).filter(entry => entry.past).sort((a, b) => b.week.localeCompare(a.week)).slice(0, 40);
     return {
       profile: profile ? { name: profile.name, zone: profile.zone, preferences: profile.preferences ?? '', phone: profile.phone, notificationPreference: profile.notificationPreference === 'SMS' ? 'SMS' : 'DISCORD_DM', smsOptedOut: mine.some(optedOut) } : null,
-      churches: churchViews, history,
+      churches: churchViews, history, calendarConnected: drivers.some(driver => driver.discordId === identity && !!driver.calendarRefreshToken),
       zones: zones.filter(zone => zone.zoneName).map(zone => ({ zoneName: zone.zoneName, latitude: Number(zone.latitude) || null, longitude: Number(zone.longitude) || null })),
     };
   }
@@ -406,6 +413,42 @@ export class WebApp {
       });
     });
 
+    this.on('POST', '/api/portal/calendar/connect', 'user', async c => {
+      if (!this.options.calendar) throw new InputError('Google Calendar is not set up for this site.');
+      const identity = identityOf(c.account!);
+      if (!(await this.service.db.read('Drivers')).rows.some(driver => driver.discordId === identity)) throw new InputError('Calendar sync is for drivers. Sign up to drive first.');
+      const now = (this.options.clock ?? Date.now)();
+      for (const [key, value] of this.calendarStates) if (value.expires <= now) this.calendarStates.delete(key);
+      const state = randomUUID();
+      this.calendarStates.set(state, { accountId: c.account!.accountId, expires: now + 10 * 60_000 });
+      return { url: this.options.calendar.consentUrl(state) };
+    });
+    // Google sends the browser back here, so this one is a page load rather than an API call.
+    this.on('GET', '/api/portal/calendar/callback', 'user', async c => {
+      const state = c.req.query?.get('state') ?? ''; const code = c.req.query?.get('code') ?? '';
+      const pending = this.calendarStates.get(state); this.calendarStates.delete(state);
+      const now = (this.options.clock ?? Date.now)();
+      if (!this.options.calendar || !pending || pending.expires <= now || pending.accountId !== c.account!.accountId || !code) { c.out.redirect = '/portal/profile?calendar=failed'; return; }
+      try {
+        const token = await this.options.calendar.connect(code);
+        const identity = identityOf(c.account!);
+        for (const driver of (await this.service.db.read('Drivers')).rows.filter(row => row.discordId === identity)) {
+          c.params.churchId = driver.churchId;
+          await this.inChurch(c, church => this.service.patch('Drivers', church, { driverId: driver.driverId }, { calendarRefreshToken: token }));
+          await syncCalendars(this.service, driver.churchId, this.options.calendar);
+        }
+        c.out.redirect = '/portal/profile?calendar=connected';
+      } catch { c.out.redirect = '/portal/profile?calendar=failed'; }
+    });
+    this.on('POST', '/api/portal/calendar/disconnect', 'user', async c => {
+      const identity = identityOf(c.account!);
+      for (const driver of (await this.service.db.read('Drivers')).rows.filter(row => row.discordId === identity && row.calendarRefreshToken)) {
+        if (this.options.calendar && driver.calendarEventId) await this.options.calendar.remove(driver.calendarRefreshToken, driver.calendarEventId).catch(() => undefined);
+        c.params.churchId = driver.churchId;
+        await this.inChurch(c, church => this.service.patch('Drivers', church, { driverId: driver.driverId }, { calendarRefreshToken: '', calendarEventId: '', calendarEventWeek: '' }));
+      }
+    });
+
     // ---- Admin: one church ----
     this.on('GET', '/api/admin/overview', 'admin', async c => {
       const [churches, drivers, requests, assignments] = await Promise.all((['Churches', 'Drivers', 'RideRequests', 'Assignments'] as Tab[]).map(tab => this.snapshot.rows(tab)));
@@ -433,8 +476,15 @@ export class WebApp {
     });
     this.on('POST', '/api/admin/church/:churchId/assign/run', 'admin', c => this.inChurch(c, church => runAssignments(this.service, church)));
     this.on('POST', '/api/admin/church/:churchId/assign/reset', 'admin', c => this.inChurch(c, async church => ({ cleared: await resetAssignments(this.service, church) })));
-    this.on('POST', '/api/admin/church/:churchId/assign/move', 'admin', c => this.inChurch(c, church => moveRider(this.service, church, text(c.body, 'memberId', 80), text(c.body, 'driverId', 80))));
-    this.on('POST', '/api/admin/church/:churchId/publish', 'admin', c => this.inChurch(c, church => this.service.patch('Churches', church, {}, { assignmentCompletedWeek: c.body.published === true ? weekDate(church, this.service.now()) : '' })));
+    this.on('POST', '/api/admin/church/:churchId/assign/move', 'admin', async c => {
+      await this.inChurch(c, church => moveRider(this.service, church, text(c.body, 'memberId', 80), text(c.body, 'driverId', 80)));
+      if (this.options.calendar && c.church!.assignmentCompletedWeek === this.week(c.church!)) await syncCalendars(this.service, c.params.churchId, this.options.calendar);
+    });
+    this.on('POST', '/api/admin/church/:churchId/publish', 'admin', async c => {
+      await this.inChurch(c, church => this.service.patch('Churches', church, {}, { assignmentCompletedWeek: c.body.published === true ? weekDate(church, this.service.now()) : '' }));
+      // Outside the write queue, and never allowed to fail the publish.
+      if (this.options.calendar) await syncCalendars(this.service, c.params.churchId, this.options.calendar);
+    });
     this.on('POST', '/api/admin/church/:churchId/notify', 'admin', c => {
       const notifier = this.options.notifier;
       if (!notifier || (!notifier.sms && !notifier.dm)) throw new InputError('Neither SMS nor Discord is connected, so no messages can be sent. Riders and drivers still see their result in the portal once the week is published.');
@@ -621,20 +671,20 @@ export class WebApp {
 
     // ---- Super-admin: the Sheet itself ----
     const dataTab = (name: string) => { if (!(name in columns) || name === 'Accounts') throw new HttpError(404, 'Unknown tab.'); return name as Tab; };
-    this.on('GET', '/api/admin/data/:tab', 'super', async c => { const table = await this.service.db.read(dataTab(c.params.tab)); return { tab: c.params.tab, headers: table.headers, rows: table.rows.map((row, index) => ({ index, row })).filter(({ row }) => Object.values(row).some(Boolean)) }; });
+    this.on('GET', '/api/admin/data/:tab', 'super', async c => { const table = await this.service.db.read(dataTab(c.params.tab)); return { tab: c.params.tab, headers: table.headers.filter(name => !SECRET_COLUMNS.has(name)), rows: table.rows.map((row, index) => ({ index, row: Object.fromEntries(Object.entries(row).filter(([name]) => !SECRET_COLUMNS.has(name))) })).filter(({ row }) => Object.values(row).some(Boolean)) }; });
     this.on('POST', '/api/admin/data/:tab', 'super', c => this.service.exclusive(async () => {
       const tab = dataTab(c.params.tab);
       const { headers, rows } = await this.service.db.read(tab);
       const values: Row = {};
       for (const [name, value] of Object.entries(c.body.values && typeof c.body.values === 'object' ? c.body.values as Record<string, unknown> : {})) {
-        if (!headers.includes(name)) throw new InputError(`${tab} has no "${name}" column.`);
+        if (!headers.includes(name) || SECRET_COLUMNS.has(name)) throw new InputError(`${tab} has no "${name}" column.`);
         values[name] = text({ [name]: value }, name, 2000);
       }
       if (c.body.index === undefined) { await this.service.db.save(tab, { ...Object.fromEntries(headers.map(name => [name, ''])), ...values }); return; }
       const index = Number(c.body.index); const before = c.body.original && typeof c.body.original === 'object' ? c.body.original as Row : {};
       const current = rows[index];
       // The row must still be what the admin was looking at: someone else, or the bot, may have written since.
-      if (!current || headers.some(name => (current[name] ?? '') !== String(before[name] ?? ''))) throw new HttpError(409, 'That row changed while you were editing. The table was reloaded: check it and try again.');
+      if (!current || headers.some(name => !SECRET_COLUMNS.has(name) && (current[name] ?? '') !== String(before[name] ?? ''))) throw new HttpError(409, 'That row changed while you were editing. The table was reloaded: check it and try again.');
       await this.service.db.save(tab, { ...(headers.includes('churchId') ? { churchId: current.churchId } : {}), ...values }, index);
     }));
   }

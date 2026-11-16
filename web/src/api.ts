@@ -2,7 +2,7 @@
 export interface User { accountId: string; name: string; phone: string; role: 'MEMBER' | 'ADMIN' | 'SUPER_ADMIN'; adminChurches: string[]; discordLinked: boolean }
 export interface SessionInfo {
   user: User | null; csrf: string | null; expires: number | null;
-  config: { demo: boolean; demoAccounts: { label: string; phone: string; password: string }[]; discord: boolean; sms: boolean; canNotify: boolean; geocoding: boolean; distanceMatrix: boolean; sessionMinutes: number; minPassword: number };
+  config: { demo: boolean; demoAccounts: { label: string; phone: string; password: string }[]; discord: boolean; sms: boolean; calendar: boolean; canNotify: boolean; geocoding: boolean; distanceMatrix: boolean; sessionMinutes: number; minPassword: number };
   churches: { churchId: string; churchName: string }[]; zones: string[];
 }
 export interface ZonePoint { zoneName: string; latitude: number | null; longitude: number | null; zoneId?: string; priority?: number }
@@ -13,7 +13,7 @@ export interface PortalChurch {
 }
 export interface Portal {
   profile: null | { name: string; zone: string; preferences: string; phone: string; notificationPreference: 'SMS' | 'DISCORD_DM'; smsOptedOut: boolean };
-  churches: PortalChurch[]; zones: ZonePoint[];
+  churches: PortalChurch[]; zones: ZonePoint[]; calendarConnected: boolean;
   history: { churchName: string; week: string; status: string; driverName: string }[];
 }
 export interface WeekMember { memberId: string; name: string; phone: string; zone: string; preferences: string; canDrive: boolean; pending: boolean; discordUsername: string; via: 'web' | 'discord' | 'sheet'; hasLogin: boolean }

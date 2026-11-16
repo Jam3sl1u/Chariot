@@ -13,6 +13,7 @@ async function main() {
   const { startWeb, messaging } = await import('./web/main.js');
   const channels = messaging(service, (id, content) => bot.notify(id, content));
   bot.notifier = channels.notifier;
+  if (channels.calendar) { const { syncCalendars } = await import('./services/calendar.js'); const calendar = channels.calendar; bot.afterPublish = churchId => syncCalendars(service, churchId, calendar); }
   // The web app is opt-in. Sharing this process means it shares the bot's single-writer queue and can post through the bot.
   if (process.env.WEB_PORT?.trim()) await startWeb({ service, bridge: { command: command => bot.runCommand(command) }, ...channels });
 }
