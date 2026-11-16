@@ -134,7 +134,7 @@ export function AutomationsPage({ churches }: { churches: Church[] }) {
 function JobModal({ job, churches, days, broadcasts, onClose, reload }: { job: Job; churches: Church[]; days: string[]; broadcasts: Broadcast[]; onClose: () => void; reload: () => Promise<void> }) {
   const toast = useToast(); const isNew = !job.jobId;
   const [values, setValues] = useState(job); const [busy, setBusy] = useState(false);
-  const kind = values.command.startsWith('/rides broadcast') ? 'broadcast' : /^\/rides (post|ask-drivers|sync)/.exec(values.command)?.[1] ?? '';
+  const kind = values.command.startsWith('/rides broadcast') ? 'broadcast' : /^\/rides (post|ask-drivers|sync|assign|notify|message-drivers)/.exec(values.command)?.[1] ?? '';
   const target = /(?:church|name):(\S+)/.exec(values.command)?.[1] ?? '';
   const command = (nextKind: string, nextTarget: string) => !nextKind ? '' : nextKind === 'broadcast' ? `/rides broadcast name:${nextTarget || broadcasts[0]?.broadcastId || ''}` : `/rides ${nextKind} church:${churches.some(church => church.churchId === nextTarget) ? nextTarget : values.churchId}`;
   const save = async (event: FormEvent) => { event.preventDefault(); setBusy(true); try { await api('/admin/schedules', values); await reload(); toast('Schedule saved.'); onClose(); } catch (error) { toast(message(error), true); } finally { setBusy(false); } };
@@ -148,7 +148,7 @@ function JobModal({ job, churches, days, broadcasts, onClose, reload }: { job: J
           <Field label="Time"><input className="input" type="time" required value={values.time} onChange={event => setValues({ ...values, time: event.target.value })} /></Field>
         </div>
         <div className="grid two" style={{ gap: 12 }}>
-          <Field label="What to run"><select className="input" value={kind} onChange={event => setValues({ ...values, command: command(event.target.value, target) })}><option value="">Nothing, just a message</option><option value="post">Post the ride request</option><option value="ask-drivers">Ask drivers</option><option value="sync">Sync reactions</option>{broadcasts.length > 0 && <option value="broadcast">Run a broadcast</option>}</select></Field>
+          <Field label="What to run"><select className="input" value={kind} onChange={event => setValues({ ...values, command: command(event.target.value, target) })}><option value="">Nothing, just a message</option><option value="post">Post the ride request</option><option value="ask-drivers">Ask drivers</option><option value="sync">Sync reactions</option><option value="message-drivers">Message drivers who have not answered</option><option value="assign">Run matching</option><option value="notify">Publish and send results</option>{broadcasts.length > 0 && <option value="broadcast">Run a broadcast</option>}</select></Field>
           {kind === 'broadcast' && <Field label="Broadcast"><select className="input" value={target} onChange={event => setValues({ ...values, command: command('broadcast', event.target.value) })}>{broadcasts.map(entry => <option key={entry.broadcastId}>{entry.broadcastId}</option>)}</select></Field>}
         </div>
         <Field label="Message to post first (optional)" hint="{churchName} and {weekDate} are filled in."><textarea className="input" maxLength={2000} value={values.message} onChange={event => setValues({ ...values, message: event.target.value })} /></Field>

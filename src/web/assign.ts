@@ -156,3 +156,19 @@ export async function notifyAssignments(service: Service, church: Row, notifier:
   }
   return { sent, failed };
 }
+
+/**
+ * The Saturday send (PRD §7.2, WEB-046): publishes the week and tells everyone their result. If
+ * anyone is still unseated nothing is sent to anybody, so an admin can place them first.
+ */
+export async function publishAndNotify(service: Service, church: Row, notifier: Notifier) {
+  const week = weekDate(church, service.now());
+  const rows = (await service.rows('Assignments', church)).filter(row => row.weekDate === week && statusOf(row) !== 'CANCELLED');
+  const open = (await service.rows('RideRequests', church)).filter(row => row.weekDate === week && row.status === 'PENDING');
+  const planned = new Set(rows.map(row => row.memberId));
+  if (open.some(request => !planned.has(request.memberId))) throw new InputError('Some ride requests have not been matched yet, so results were not sent. Run matching first.');
+  const unseated = rows.filter(row => statusOf(row) === 'UNASSIGNED').length;
+  if (unseated) throw new InputError(`${unseated} rider${unseated === 1 ? ' is' : 's are'} not seated, so results were not sent to anyone. Seat them in the dashboard, then send.`);
+  if (church.assignmentCompletedWeek !== week) await service.patch('Churches', church, {}, { assignmentCompletedWeek: week });
+  return notifyAssignments(service, church, notifier);
+}

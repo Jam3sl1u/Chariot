@@ -1,3 +1,4 @@
+import { Notifier } from '../src/services/notify.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DateTime } from 'luxon';
@@ -228,4 +229,30 @@ test('a message that only exceeds 2000 characters after placeholders are filled 
   assert.equal(d.channels.get('drivers-a')!.sent.length, 0);
   assert.equal(row(f, 'long').lastStatus, 'FAILED'); assert.match(row(f, 'long').lastError, /2000/);
   assert.equal(row(f, 'long').messageSentWeek, '');
+});
+
+test('scheduled assign and notify: matching runs, results wait until everyone is seated, then go out once', async () => {
+  const f = fixture(); const d = discordFixture(f);
+  const sent: string[] = [];
+  d.bot.notifier = new Notifier(f.service, { dm: async (id, text) => { sent.push(`${id}: ${text}`); } });
+  assert.deepEqual(parseCommand('/rides assign church:a'), { kind: 'assign', churchId: 'a' });
+  assert.throws(() => parseCommand('/rides assign'), /exactly one of/);
+  for (const [id, name] of [['111111111111111111', 'Rider One'], ['222222222222222222', 'Rider Two']]) {
+    await f.service.runChurch('a', c => f.service.register(c, id, { name, phone: '1', zone: 'Zone a' }));
+    await f.service.runChurch('a', c => f.service.setRequest(c, id, true));
+  }
+  await f.service.runChurch('a', c => f.service.register(c, '333333333333333333', { name: 'Driver', phone: '2', zone: 'Zone a', isDriver: 'true', seatsAvailable: '1' }));
+  await f.service.runChurch('a', c => f.service.setAvailability(c, '333333333333333333', true));
+  await assert.rejects(d.bot.runCommand({ kind: 'notify', churchId: 'a' }), /have not been matched/);
+  await d.bot.runCommand({ kind: 'assign', churchId: 'a' });
+  await assert.rejects(d.bot.runCommand({ kind: 'notify', churchId: 'a' }), /1 rider is not seated/);
+  assert.equal(sent.length, 0); assert.equal(f.db.data.Churches[0].assignmentCompletedWeek, '');
+  f.db.data.Drivers[0].seatsAvailable = '2';
+  await d.bot.runCommand({ kind: 'assign', churchId: 'a' });
+  await d.bot.runCommand({ kind: 'notify', churchId: 'a' });
+  assert.equal(sent.length, 3); assert.equal(f.db.data.Churches[0].assignmentCompletedWeek, '2026-09-27');
+  await d.bot.runCommand({ kind: 'notify', churchId: 'a' });
+  assert.equal(sent.length, 3);
+  d.bot.notifier = undefined;
+  await assert.rejects(d.bot.runCommand({ kind: 'message-drivers', churchId: 'a' }), /not set up/);
 });

@@ -9,6 +9,9 @@ import { columns, type Row, type Tab } from './sheets.js';
 import { Service, InputError, truth } from './service.js';
 import { broadcastProblems, parseBroadcast, tail } from './broadcast.js';
 import { weekDate } from './time.js';
+import { publishAndNotify, runAssignments } from './web/assign.js';
+import type { Notifier } from './services/notify.js';
+import { askDriversByMessage } from './services/sms-flows.js';
 import { jobDue, MAX_ATTEMPTS, MESSAGE_LIMIT, parseJob, PENDING, renderMessage, UnconfirmedDeliveryError, type Command, type Job } from './schedule.js';
 
 export const commands = [
@@ -49,6 +52,8 @@ export class Bot {
   private ticking = false;
   private initializedGuilds = new Set<string>();
   private broadcasting = new Set<string>();
+  /** SMS and DM delivery for the scheduled `notify` and `message-drivers` commands. Set by the entry point. */
+  notifier?: Notifier;
   constructor(readonly client: Client, readonly service: Service) {}
 
   private report(context: string, error: unknown) {
@@ -647,7 +652,15 @@ export class Bot {
     const done = await this.service.runChurch(command.churchId, async church => {
       if (command.kind === 'post') await this.post(church);
       else if (command.kind === 'sync') { await this.reconcile(church); await this.reconcileDrivers(church); }
-      else { await this.reset(church); await this.ask(church); }
+      else if (command.kind === 'ask-drivers') { await this.reset(church); await this.ask(church); }
+      else if (command.kind === 'assign') await runAssignments(this.service, church);
+      else {
+        if (!this.notifier) throw new InputError('Message delivery is not set up for this bot.');
+        if (command.kind === 'notify') {
+          const result = await publishAndNotify(this.service, church, this.notifier);
+          if (result.failed) throw new InputError(`${result.failed} message${result.failed === 1 ? '' : 's'} could not be delivered (${result.sent} sent). They are retried on the next run.`);
+        } else await askDriversByMessage(this.service, church, this.notifier);
+      }
       return true;
     });
     if (!done) throw new InputError(`Church "${command.churchId}" is not configured.`);

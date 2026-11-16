@@ -9,10 +9,11 @@ async function main() {
   const bot = new Bot(createClient(), service);
   for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => bot.stop());
   await bot.start(token);
+  // Message delivery works with or without the web app: scheduled jobs use it too.
+  const { startWeb, messaging } = await import('./web/main.js');
+  const channels = messaging(service, (id, content) => bot.notify(id, content));
+  bot.notifier = channels.notifier;
   // The web app is opt-in. Sharing this process means it shares the bot's single-writer queue and can post through the bot.
-  if (process.env.WEB_PORT?.trim()) {
-    const { startWeb, messaging } = await import('./web/main.js');
-    await startWeb({ service, bridge: { command: command => bot.runCommand(command) }, ...messaging(service, (id, content) => bot.notify(id, content)) });
-  }
+  if (process.env.WEB_PORT?.trim()) await startWeb({ service, bridge: { command: command => bot.runCommand(command) }, ...channels });
 }
 main().catch(() => { console.error('Bot startup failed. Check environment variables, credentials, Sheet headers (or the database) and Discord permissions.'); process.exitCode = 1; });
