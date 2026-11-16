@@ -11,6 +11,7 @@ import {
 } from './accounts.js';
 import { Notifier, optedOut } from '../services/notify.js';
 import { Telnyx } from '../services/sms.js';
+import { DistanceMatrix, GeoError, Geocoder } from '../services/geo.js';
 import { askDriversByMessage, handleInboundSms } from '../services/sms-flows.js';
 import { moveRider, notifyAssignments, resetAssignments, runAssignments, statusOf } from './assign.js';
 
@@ -21,6 +22,9 @@ export interface WebOptions {
   bridge?: DiscordBridge;
   /** SMS and Discord DM delivery. Without it nothing is sent and codes come from an admin. */
   notifier?: Notifier;
+  /** Address lookup and driving distances for the pickup-location list. Each is optional. */
+  geocoder?: Geocoder;
+  distances?: DistanceMatrix;
   /** Verifies and reads Telnyx webhooks. Inbound texts are refused without it. */
   telnyx?: Telnyx;
   demo?: { outbox: { to: string; content: string; at: string }[]; accounts: { label: string; phone: string; password: string }[] };
@@ -105,6 +109,7 @@ export class WebApp {
     } catch (error) {
       if (req.method !== 'GET') this.snapshot.clear();
       if (error instanceof HttpError) return { status: error.status, body: { error: error.message }, session: out.session };
+      if (error instanceof GeoError) return { status: 502, body: { error: error.message }, session: out.session };
       if (error instanceof InputError) return { status: 400, body: { error: error.message }, session: out.session };
       // Sheets and Discord errors can carry credentials or personal data: log the shape only.
       const details = error && typeof error === 'object' ? error as { code?: unknown; status?: unknown } : {};
@@ -184,7 +189,7 @@ export class WebApp {
     return {
       user: a ? { accountId: a.accountId, name: a.name, phone: a.phone, role: a.role, adminChurches: adminChurches(a), discordLinked: !!a.discordId } : null,
       csrf: c.session?.csrf ?? null, expires: c.session?.expires ?? null,
-      config: { demo: !!this.options.demo, demoAccounts: this.options.demo?.accounts ?? [], discord: !!this.options.bridge, sms: !!this.options.notifier?.sms, canNotify: !!this.options.notifier && (this.options.notifier.sms || this.options.notifier.dm), sessionMinutes: this.sessions.idleMs / 60_000, minPassword: MIN_PASSWORD },
+      config: { demo: !!this.options.demo, demoAccounts: this.options.demo?.accounts ?? [], discord: !!this.options.bridge, sms: !!this.options.notifier?.sms, geocoding: !!this.options.geocoder, distanceMatrix: !!this.options.distances, canNotify: !!this.options.notifier && (this.options.notifier.sms || this.options.notifier.dm), sessionMinutes: this.sessions.idleMs / 60_000, minPassword: MIN_PASSWORD },
       churches: (await this.snapshot.rows('Churches')).filter(church => church.churchId).map(church => ({ churchId: church.churchId, churchName: church.churchName })),
       zones: await this.zoneNames(),
     };
@@ -561,6 +566,32 @@ export class WebApp {
       const coordinate = (key: string, limit: number) => { const value = text(c.body, key, 20); if (value && (!Number.isFinite(Number(value)) || Math.abs(Number(value)) > limit)) throw new InputError(`${key} is not a valid coordinate.`); return value; };
       const existing = (await this.service.db.read('Zones')).rows.find(zone => zone.zoneName === zoneName);
       await this.patchShared('Zones', 'zoneId', existing?.zoneId || `zone-${randomUUID().slice(0, 8)}`, { zoneName, zonePriorityOrder: String(priority), latitude: coordinate('latitude', 90), longitude: coordinate('longitude', 180) });
+    });
+    this.on('POST', '/api/admin/zones/lookup', 'super', async c => {
+      if (!this.options.geocoder) throw new InputError('Address lookup is not set up (NOMINATIM_USER_AGENT). Enter the coordinates by hand.');
+      const query = text(c.body, 'query', 200);
+      if (query.length < 3) throw new InputError('Enter an address or place name to look up.');
+      const place = await this.options.geocoder.lookup(query);
+      if (!place) throw new InputError('No place matched that. Add the city, or enter the coordinates by hand.');
+      return place;
+    });
+    this.on('POST', '/api/admin/zones/distances', 'super', async () => {
+      if (!this.options.distances) throw new InputError('Driving distances are not set up (GOOGLE_MAPS_API_KEY).');
+      const points = (await this.service.db.read('Zones')).rows.filter(zone => zone.zoneName && zone.latitude && zone.longitude && Number.isFinite(Number(zone.latitude)) && Number.isFinite(Number(zone.longitude))).map(zone => ({ name: zone.zoneName, latitude: Number(zone.latitude), longitude: Number(zone.longitude) }));
+      if (points.length < 2) throw new InputError('At least two pickup locations need coordinates first.');
+      // Ask Google for everything before writing anything, so a failure leaves the old distances whole.
+      const pairs = await this.options.distances.pairs(points);
+      const existing = (await this.service.db.read('ZoneDistances')).rows;
+      let written = 0;
+      for (const pair of pairs) {
+        const index = existing.findIndex(row => (row.locationA === pair.locationA && row.locationB === pair.locationB) || (row.locationA === pair.locationB && row.locationB === pair.locationA));
+        if (index >= 0 && Number(existing[index].distanceFeet) === pair.distanceFeet) continue;
+        const values = { distanceFeet: String(pair.distanceFeet), distanceMiles: String(pair.distanceMiles) };
+        if (index >= 0) await this.service.db.save('ZoneDistances', values, index);
+        else await this.service.db.save('ZoneDistances', { locationA: pair.locationA, locationB: pair.locationB, ...values });
+        written++;
+      }
+      return { pairs: pairs.length, written, expected: points.length * (points.length - 1) / 2 };
     });
     this.on('POST', '/api/admin/churches', 'super', async c => {
       const churchId = text(c.body, 'churchId', 20); const churchName = text(c.body, 'churchName', 100); const timezone = text(c.body, 'timezone', 60);

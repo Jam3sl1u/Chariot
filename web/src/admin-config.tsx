@@ -178,7 +178,8 @@ function BroadcastModal({ broadcast, onClose, reload }: { broadcast: Broadcast; 
 
 // ---- Pickup locations ----
 export function ZonesPage() {
-  const { refresh } = useApp(); const toast = useToast();
+  const { refresh, session } = useApp(); const toast = useToast(); const { busy: working, run } = useAction();
+  const [address, setAddress] = useState('');
   const state = useLoad(() => api<{ rows: { index: number; row: Record<string, string> }[] }>('/admin/data/Zones'), []);
   const blank = { zoneName: '', priority: '9', latitude: '', longitude: '' };
   const [editing, setEditing] = useState<typeof blank & { existing?: boolean }>(); const [busy, setBusy] = useState(false);
@@ -187,7 +188,7 @@ export function ZonesPage() {
   const save = async (event: FormEvent) => { event.preventDefault(); setBusy(true); try { await api('/admin/zones', editing); await state.reload(); await refresh(); toast('Location saved.'); setEditing(undefined); } catch (error) { toast(message(error), true); } finally { setBusy(false); } };
   return (
     <>
-      <header className="row between"><div><p className="eyebrow">Shared by every church</p><h1>Pickup locations</h1></div><button className="btn primary" onClick={() => setEditing(blank)}>Add a location</button></header>
+      <header className="row between"><div><p className="eyebrow">Shared by every church</p><h1>Pickup locations</h1></div><div className="row">{session.config.distanceMatrix && <button className="btn" disabled={!!working} title="Asks Google for the driving distance between every pair of locations. Matching uses these." onClick={() => { if (confirm('Recompute driving distances between all pickup locations now? On the Google Sheet this can take a few minutes.')) void run('distances', async () => { const result = await api('/admin/zones/distances', {}); toast(`${result.pairs} of ${result.expected} pairs have a driving route; ${result.written} updated.`); }); }}>{working === 'distances' ? 'Computing…' : 'Recompute distances'}</button>}<button className="btn primary" onClick={() => { setAddress(''); setEditing(blank); }}>Add a location</button></div></header>
       <Loading state={state}>
         <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', alignItems: 'start' }}>
           {points.length > 0 && <RouteMap zones={points} cars={[]} />}
@@ -203,6 +204,9 @@ export function ZonesPage() {
           <form className="stack" onSubmit={save}>
             <Field label="Name" hint={editing.existing ? 'Members are matched by this name, so it cannot be renamed here.' : undefined}><input className="input" required maxLength={100} disabled={editing.existing} value={editing.zoneName} onChange={event => setEditing({ ...editing, zoneName: event.target.value })} /></Field>
             <Field label="Priority" hint="1 is seated first when there are not enough seats."><input className="input" type="number" min={1} max={99} required value={editing.priority} onChange={event => setEditing({ ...editing, priority: event.target.value })} /></Field>
+            {session.config.geocoding && <Field label="Find on the map" hint="Looks the address up on OpenStreetMap and fills in the coordinates below.">
+              <div className="row"><input className="input grow" placeholder="Mesa Court, Irvine, CA" value={address} onChange={event => setAddress(event.target.value)} /><button type="button" className="btn small" disabled={!!working || address.trim().length < 3} onClick={() => void run('lookup', async () => { const place = await api('/admin/zones/lookup', { query: address }); setEditing(current => current && { ...current, latitude: String(place.latitude), longitude: String(place.longitude) }); toast(`Found: ${place.displayName}`); })}>{working === 'lookup' ? 'Looking…' : 'Look up'}</button></div>
+            </Field>}
             <div className="grid two" style={{ gap: 12 }}>
               <Field label="Latitude (optional)"><input className="input" inputMode="decimal" value={editing.latitude} onChange={event => setEditing({ ...editing, latitude: event.target.value })} /></Field>
               <Field label="Longitude (optional)"><input className="input" inputMode="decimal" value={editing.longitude} onChange={event => setEditing({ ...editing, longitude: event.target.value })} /></Field>

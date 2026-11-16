@@ -5,12 +5,13 @@ import { createWebServer, type ServerOptions } from './server.js';
 import type { WebOptions } from './api.js';
 import { Notifier, type Channels } from '../services/notify.js';
 import { Telnyx, smsConfig } from '../services/sms.js';
+import { DistanceMatrix, Geocoder } from '../services/geo.js';
 
 /** Builds message delivery from the environment: Telnyx when configured, plus Discord DMs when the bot is attached. */
 export function messaging(service: Service, dm?: Channels['dm'], env = process.env) {
   const config = smsConfig(env);
   const telnyx = config ? new Telnyx(config) : undefined;
-  return { telnyx, notifier: new Notifier(service, { dm, sms: telnyx ? (to, text) => telnyx.send(to, text) : undefined }) };
+  return { telnyx, geocoder: Geocoder.fromEnv(env), distances: DistanceMatrix.fromEnv(env), notifier: new Notifier(service, { dm, sms: telnyx ? (to, text) => telnyx.send(to, text) : undefined }) };
 }
 
 /** Reads the web settings from the environment. Shared by the standalone server and the bot. */
