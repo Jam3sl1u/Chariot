@@ -11,8 +11,8 @@ async function main() {
   await bot.start(token);
   // The web app is opt-in. Sharing this process means it shares the bot's single-writer queue and can post through the bot.
   if (process.env.WEB_PORT?.trim()) {
-    const { startWeb } = await import('./web/main.js');
-    await startWeb({ service, bridge: { dm: (id, content) => bot.notify(id, content), command: command => bot.runCommand(command) } });
+    const { startWeb, messaging } = await import('./web/main.js');
+    await startWeb({ service, bridge: { command: command => bot.runCommand(command) }, ...messaging(service, (id, content) => bot.notify(id, content)) });
   }
 }
 main().catch(() => { console.error('Bot startup failed. Check environment variables, credentials, Sheet headers (or the database) and Discord permissions.'); process.exitCode = 1; });

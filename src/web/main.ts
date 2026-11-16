@@ -3,6 +3,15 @@ import { openStore } from '../store.js';
 import { createDemo } from './demo.js';
 import { createWebServer, type ServerOptions } from './server.js';
 import type { WebOptions } from './api.js';
+import { Notifier, type Channels } from '../services/notify.js';
+import { Telnyx, smsConfig } from '../services/sms.js';
+
+/** Builds message delivery from the environment: Telnyx when configured, plus Discord DMs when the bot is attached. */
+export function messaging(service: Service, dm?: Channels['dm'], env = process.env) {
+  const config = smsConfig(env);
+  const telnyx = config ? new Telnyx(config) : undefined;
+  return { telnyx, notifier: new Notifier(service, { dm, sms: telnyx ? (to, text) => telnyx.send(to, text) : undefined }) };
+}
 
 /** Reads the web settings from the environment. Shared by the standalone server and the bot. */
 export function webSettings(env = process.env) {
@@ -16,12 +25,13 @@ export async function startWeb(options: WebOptions, env = process.env) {
   const { app, server } = createWebServer(serverOptions);
   if (!options.demo && settings.adminPhone && settings.adminPassword) await app.accounts.bootstrap(settings.adminPhone, settings.adminPassword);
   await new Promise<void>(resolve => server.listen(settings.port, resolve));
-  console.log(`Chariot web app listening on port ${settings.port}${options.demo ? ' (demo data: nothing is saved, and Discord is simulated)' : options.bridge ? '' : ' (Discord not attached: posting and DMs are unavailable)'}.`);
+  console.log(`Chariot web app listening on port ${settings.port}${options.demo ? ' (demo data: nothing is saved, and Discord is simulated)' : `${options.bridge ? '' : ' (Discord not attached: posting and DMs are unavailable)'}${options.notifier?.sms ? '' : ' (SMS not configured)'}`}.`);
   return server;
 }
 
 async function main() {
   if (process.argv.includes('--demo')) { await startWeb(await createDemo()); return; }
-  await startWeb({ service: new Service(openStore()) });
+  const service = new Service(openStore());
+  await startWeb({ service, ...messaging(service) });
 }
 if (import.meta.url === `file://${process.argv[1]}`) main().catch(error => { console.error(`Web startup failed: ${error instanceof Error && !('status' in error) && !('code' in error) ? error.message : 'check environment variables, credentials and Sheet headers (npm run setup:sheets).'}`); process.exitCode = 1; });

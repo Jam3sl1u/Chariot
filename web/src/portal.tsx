@@ -180,14 +180,24 @@ export function PortalProfile() {
 }
 function ProfileForm({ profile, onSaved }: { profile: NonNullable<Portal['profile']>; onSaved: () => Promise<void> }) {
   const { session } = useApp(); const { busy, run } = useAction();
-  const [values, setValues] = useState({ name: profile.name, zone: profile.zone, preferences: profile.preferences });
-  const dirty = values.name !== profile.name || values.zone !== profile.zone || values.preferences !== profile.preferences;
+  const [values, setValues] = useState({ name: profile.name, zone: profile.zone, preferences: profile.preferences, notificationPreference: profile.notificationPreference, smsOptedOut: profile.smsOptedOut });
+  const dirty = (Object.keys(values) as (keyof typeof values)[]).some(key => values[key] !== profile[key]);
+  const user = session.user!;
   return (
     <form className="card stack" onSubmit={event => { event.preventDefault(); void run('save', async () => { await api('/portal/profile', values); await onSaved(); }, 'Profile saved.'); }}>
       <h2>About you</h2>
       <Field label="Full name"><input className="input" required maxLength={100} value={values.name} onChange={event => setValues({ ...values, name: event.target.value })} /></Field>
       <Field label="Pickup location" hint="Used for every church you ride with, from now on."><select className="input" required value={values.zone} onChange={event => setValues({ ...values, zone: event.target.value })}>{!session.zones.includes(values.zone) && <option value={values.zone}>{values.zone || 'Choose a location'}</option>}{session.zones.map(zone => <option key={zone}>{zone}</option>)}</select></Field>
       <Field label="Anything your driver should know?"><textarea className="input" maxLength={1000} value={values.preferences} onChange={event => setValues({ ...values, preferences: event.target.value })} /></Field>
+      <fieldset className="stack tight" style={{ border: 0, padding: 0, margin: 0 }}>
+        <legend style={{ fontWeight: 700, fontSize: '0.9rem', marginBottom: 6 }}>How should we reach you?</legend>
+        <div className="grid two" style={{ gap: 10 }}>
+          <button type="button" className="choice" aria-pressed={values.notificationPreference === 'SMS'} onClick={() => setValues({ ...values, notificationPreference: 'SMS' })}><strong>Text message</strong><span className="small">To the phone number you sign in with.</span></button>
+          <button type="button" className="choice" aria-pressed={values.notificationPreference === 'DISCORD_DM'} onClick={() => setValues({ ...values, notificationPreference: 'DISCORD_DM' })}><strong>Discord DM</strong><span className="small">{user.discordLinked ? 'To your linked Discord account.' : 'Needs a Discord account linked to this profile.'}</span></button>
+        </div>
+        <p className="small muted">{session.config.sms ? 'If your first choice cannot be delivered we try the other.' : 'Text messages are not switched on for this site yet, so everything goes by Discord or shows here in the portal.'}</p>
+        <label className="row"><Toggle label="Never text me" on={values.smsOptedOut} onChange={smsOptedOut => setValues({ ...values, smsOptedOut })} /> <span>Never text me <span className="small muted">(replying STOP to a text does the same)</span></span></label>
+      </fieldset>
       <div className="row"><button className="btn primary" disabled={!dirty || !!busy}>{busy ? 'Saving…' : 'Save changes'}</button><span className="small muted">{dirty ? 'Unsaved changes' : 'Saved'}</span></div>
     </form>
   );

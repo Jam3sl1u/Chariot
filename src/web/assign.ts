@@ -2,7 +2,7 @@ import { assignByZone, type AssignmentRider } from '../assignment.js';
 import { InputError, truth, type Service } from '../service.js';
 import type { Row, Tab } from '../sheets.js';
 import { weekDate } from '../time.js';
-import { isDiscordId } from './accounts.js';
+import { recipientOf, type Notifier } from '../services/notify.js';
 
 export const statusOf = (row: Row) => row.assignmentStatus || (row.driverId ? 'ASSIGNED' : 'UNASSIGNED');
 type Indexed = { row: Row; i: number };
@@ -117,35 +117,40 @@ export async function moveRider(service: Service, church: Row, memberId: string,
 
 const ordinal = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : Math.min(n % 10, 4) % 4]}`;
 /**
- * Tells drivers and riders their result for the week by Discord DM and marks those rows notified
- * (PRD MVP-007, started by an admin rather than a timer). People who only use the web see the same
- * result in their portal, so their rows are marked without a DM. A failed DM leaves the row unmarked.
+ * Tells drivers and riders their result for the week and marks those rows notified (PRD MVP-007),
+ * over each person's channel: SMS or Discord DM, with the other as fallback. Someone with no way to
+ * be reached still sees the result in the portal, so their row is marked too. A failed delivery
+ * leaves the row unmarked and is retried on the next send.
  */
-export async function notifyAssignments(service: Service, church: Row, dm: (discordId: string, content: string) => Promise<void>) {
+export async function notifyAssignments(service: Service, church: Row, notifier: Notifier) {
   const week = weekDate(church, service.now());
   const rows = (await indexed(service, 'Assignments', church.churchId)).filter(({ row }) => row.weekDate === week && statusOf(row) !== 'CANCELLED');
-  const members = new Map((await service.rows('Members', church)).map(member => [member.memberId, member]));
+  const memberRows = await service.rows('Members', church);
+  const members = new Map(memberRows.map(member => [member.memberId, member]));
   const drivers = new Map((await service.rows('Drivers', church)).map(driver => [driver.driverId, driver]));
   const pending = rows.filter(({ row }) => !truth(row.notified));
   const failedDrivers = new Set<string>();
   let sent = 0; let failed = 0;
   for (const driverId of new Set(pending.map(({ row }) => row.driverId).filter(Boolean))) {
     const driver = drivers.get(driverId);
-    if (!driver || !isDiscordId(driver.discordId)) continue;
+    if (!driver) continue;
+    const to = recipientOf('DRIVER', driverId, church.churchId, memberRows.find(member => member.discordId && member.discordId === driver.discordId), driver.discordId);
+    if (!notifier.plan(to).length) continue;
     const car = rows.filter(({ row }) => row.driverId === driverId && statusOf(row) === 'ASSIGNED').sort((a, b) => Number(a.row.seatPosition) - Number(b.row.seatPosition));
     const lines = car.map(({ row }) => { const member = members.get(row.memberId); return `${row.seatPosition}. ${member?.name || 'Rider'} — ${member?.zone || 'pickup not set'}${member?.phone ? ` — ${member.phone}` : ''}`; });
-    try { await dm(driver.discordId, `[${church.churchName}] Your riders for Sunday ${week}:\n${lines.join('\n')}`); sent++; }
-    catch { failed++; failedDrivers.add(driverId); }
+    if ((await notifier.send(to, 'DRIVER_ASSIGNMENT', `[${church.churchName}] Your riders for Sunday ${week}:\n${lines.join('\n')}`)).ok) sent++;
+    else { failed++; failedDrivers.add(driverId); }
   }
   for (const { row, i } of pending) {
     const member = members.get(row.memberId);
     let delivered = !failedDrivers.has(row.driverId);
-    if (member && isDiscordId(member.discordId)) {
+    const to = recipientOf('MEMBER', row.memberId, church.churchId, member);
+    if (member && notifier.plan(to).length) {
       const seated = statusOf(row) === 'ASSIGNED';
       const text = seated
         ? `[${church.churchName}] You have a ride for Sunday ${week} with ${drivers.get(row.driverId)?.name || 'your driver'}. You are the ${ordinal(Number(row.seatPosition) || 1)} pickup, at ${member.zone || 'your pickup location'}.`
         : `[${church.churchName}] We could not seat you for Sunday ${week} yet: ${row.unassignedReason || 'no seat was available.'} An admin will follow up.`;
-      try { await dm(member.discordId, text); sent++; } catch { failed++; delivered = false; }
+      if ((await notifier.send(to, seated ? 'MEMBER_ASSIGNMENT' : 'MEMBER_UNASSIGNED', text)).ok) sent++; else { failed++; delivered = false; }
     }
     if (delivered) await service.db.save('Assignments', { churchId: church.churchId, notified: 'true' }, i);
   }

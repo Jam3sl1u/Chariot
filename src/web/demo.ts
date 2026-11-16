@@ -8,6 +8,7 @@ import { zonePriorityOrder } from '../zones.js';
 import { Accounts, identityOf } from './accounts.js';
 import type { DiscordBridge, WebOptions } from './api.js';
 import { runAssignments } from './assign.js';
+import { Notifier } from '../services/notify.js';
 
 const PASSWORD = 'chariot-demo';
 const csv = (file: string) => readFileSync(new URL(`../../documentation/seed-data/${file}`, import.meta.url), 'utf8').trim().split('\n').slice(1).map(line => line.split(','));
@@ -82,12 +83,12 @@ export async function createDemo(): Promise<WebOptions & { service: Service }> {
 
   const outbox: { to: string; content: string; at: string }[] = [];
   let posted = 0;
+  // Both channels are simulated: whatever would be texted or DMed lands in the demo inbox instead.
+  const notifier = new Notifier(service, {
+    sms: async (to, content) => { outbox.push({ to: `SMS to ${to}`, content, at: DateTime.utc().toISO()! }); },
+    dm: async (discordId, content) => { outbox.push({ to: `Discord DM to ${(await accounts.all()).find(row => row.discordId === discordId)?.name ?? 'a member'}`, content, at: DateTime.utc().toISO()! }); },
+  });
   const bridge: DiscordBridge = {
-    anyRecipient: true,
-    async dm(discordId, content) {
-      const account = (await accounts.all()).find(row => identityOf(row) === discordId);
-      outbox.push({ to: account?.name ?? 'A member', content, at: DateTime.utc().toISO()! });
-    },
     async command(command) {
       if (command.kind === 'broadcast') return ['Greeting posted.', 'CH01: posted.', 'CH02: posted.'];
       await service.runChurch(command.churchId, async row => {
@@ -99,7 +100,7 @@ export async function createDemo(): Promise<WebOptions & { service: Service }> {
     },
   };
   return {
-    service, bridge, sessionMinutes: 30,
+    service, bridge, notifier, sessionMinutes: 30,
     demo: { outbox, accounts: [
       { label: 'Super-admin', phone: owner.phone, password: PASSWORD }, { label: 'Church admin', phone: admin.phone, password: PASSWORD },
       { label: 'Rider', phone: rider.phone, password: PASSWORD }, { label: 'Driver', phone: driver.phone, password: PASSWORD },

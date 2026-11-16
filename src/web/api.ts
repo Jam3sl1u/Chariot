@@ -9,18 +9,20 @@ import {
   Accounts, MIN_PASSWORD, RateLimit, Sessions, adminChurches, hashPassword, identityOf, isDiscordId, normalizePhone, validPhone, verifyPassword, webIdentity,
   type Role, type Session,
 } from './accounts.js';
+import { Notifier, optedOut } from '../services/notify.js';
+import { Telnyx } from '../services/sms.js';
+import { askDriversByMessage, handleInboundSms } from '../services/sms-flows.js';
 import { moveRider, notifyAssignments, resetAssignments, runAssignments, statusOf } from './assign.js';
 
-/** What the web app needs from Discord. The bot provides it when both run in one process. */
-export interface DiscordBridge {
-  dm(discordId: string, content: string): Promise<void>;
-  command(command: Command): Promise<string[]>;
-  /** Demo only: deliver to people with no Discord ID too, so codes can be read from the demo inbox. */
-  anyRecipient?: boolean;
-}
+/** Running the bot's admin commands from the web. The bot provides it when both run in one process. */
+export interface DiscordBridge { command(command: Command): Promise<string[]> }
 export interface WebOptions {
   service: Service;
   bridge?: DiscordBridge;
+  /** SMS and Discord DM delivery. Without it nothing is sent and codes come from an admin. */
+  notifier?: Notifier;
+  /** Verifies and reads Telnyx webhooks. Inbound texts are refused without it. */
+  telnyx?: Telnyx;
   demo?: { outbox: { to: string; content: string; at: string }[]; accounts: { label: string; phone: string; password: string }[] };
   sessionMinutes?: number;
   clock?: () => number;
@@ -148,10 +150,26 @@ export class WebApp {
     this.sessions.end(c.req.token);
     c.session = this.sessions.create(account.accountId); c.account = account; c.out.session = c.session;
   }
+  /** Sign-in codes go to the account's own phone by SMS, or to its Discord. */
   private async deliver(account: Row, content: string) {
-    const bridge = this.options.bridge;
-    if (!bridge || (!account.discordId && !bridge.anyRecipient)) return false;
-    try { await bridge.dm(account.discordId || identityOf(account), content); return true; } catch { return false; }
+    const notifier = this.options.notifier;
+    if (!notifier) return false;
+    return (await notifier.send({ kind: 'ACCOUNT', id: account.accountId, churchId: '', phone: account.phone, discordId: account.discordId, preference: 'SMS' }, 'SIGN_IN_CODE', content)).ok;
+  }
+  /**
+   * A Telnyx webhook: the exact bytes received plus the two signature headers. Anything unsigned is
+   * refused. Always answers quickly; a reply text goes out over SMS only.
+   */
+  async telnyxWebhook(rawBody: string, signature: string | undefined, timestamp: string | undefined): Promise<WebResponse> {
+    const telnyx = this.options.telnyx;
+    if (!telnyx?.verifyWebhook(rawBody, signature, timestamp)) return { status: 401, body: { error: 'Invalid signature.' } };
+    const sms = Telnyx.inbound(rawBody);
+    try {
+      const reply = sms ? await handleInboundSms(this.service, sms) : undefined;
+      if (sms && reply) await this.options.notifier?.send({ kind: 'ACCOUNT', id: '', churchId: '', phone: sms.from, preference: 'SMS' }, 'SMS_REPLY', reply);
+      this.snapshot.clear();
+    } catch { console.error('Telnyx webhook: could not apply an inbound message.'); return { status: 500, body: { error: 'Try again.' } }; }
+    return { status: 200, body: { received: true } };
   }
   private async zoneNames() { return [...new Set((await this.snapshot.rows('Zones')).sort((a, b) => Number(a.zonePriorityOrder) - Number(b.zonePriorityOrder)).map(zone => zone.zoneName).filter(name => name && name !== OTHER_ZONE)), OTHER_ZONE]; }
   private async byIdentity(identity: string | undefined) {
@@ -166,7 +184,7 @@ export class WebApp {
     return {
       user: a ? { accountId: a.accountId, name: a.name, phone: a.phone, role: a.role, adminChurches: adminChurches(a), discordLinked: !!a.discordId } : null,
       csrf: c.session?.csrf ?? null, expires: c.session?.expires ?? null,
-      config: { demo: !!this.options.demo, demoAccounts: this.options.demo?.accounts ?? [], discord: !!this.options.bridge, sessionMinutes: this.sessions.idleMs / 60_000, minPassword: MIN_PASSWORD },
+      config: { demo: !!this.options.demo, demoAccounts: this.options.demo?.accounts ?? [], discord: !!this.options.bridge, sms: !!this.options.notifier?.sms, canNotify: !!this.options.notifier && (this.options.notifier.sms || this.options.notifier.dm), sessionMinutes: this.sessions.idleMs / 60_000, minPassword: MIN_PASSWORD },
       churches: (await this.snapshot.rows('Churches')).filter(church => church.churchId).map(church => ({ churchId: church.churchId, churchName: church.churchName })),
       zones: await this.zoneNames(),
     };
@@ -211,7 +229,7 @@ export class WebApp {
       return { churchName: church?.churchName ?? row.churchId, week: row.weekDate, past, status: row.status === 'CANCELLED' ? 'CANCELLED' : result && past ? statusOf(result) : 'PENDING', driverName: result && past ? name(drivers, 'driverId', result.driverId) : '' };
     })).filter(entry => entry.past).sort((a, b) => b.week.localeCompare(a.week)).slice(0, 40);
     return {
-      profile: profile ? { name: profile.name, zone: profile.zone, preferences: profile.preferences ?? '', phone: profile.phone } : null,
+      profile: profile ? { name: profile.name, zone: profile.zone, preferences: profile.preferences ?? '', phone: profile.phone, notificationPreference: profile.notificationPreference === 'SMS' ? 'SMS' : 'DISCORD_DM', smsOptedOut: mine.some(optedOut) } : null,
       churches: churchViews, history,
       zones: zones.filter(zone => zone.zoneName).map(zone => ({ zoneName: zone.zoneName, latitude: Number(zone.latitude) || null, longitude: Number(zone.longitude) || null })),
     };
@@ -304,7 +322,7 @@ export class WebApp {
       const phone = normalizePhone(text(c.body, 'phone', 40));
       if (!this.ipLimit.hit(`forgot:${c.req.ip}`) || !this.codeLimit.hit(`forgot:${phone}`)) throw new HttpError(429, 'Too many attempts. Wait a few minutes and try again.');
       const account = await this.accounts.byPhone(phone);
-      if (account && (account.discordId || this.options.bridge?.anyRecipient)) await this.deliver(account, `Your Chariot sign-in code is ${await this.accounts.issueCode(account, true)}. It works for 10 minutes. If you did not ask for it, ignore this message.`);
+      if (account) await this.deliver(account, `Your Chariot sign-in code is ${await this.accounts.issueCode(account, true)}. It works for 10 minutes. If you did not ask for it, ignore this message.`);
       // Same answer whether or not the phone has an account.
       return { ok: true };
     });
@@ -350,12 +368,15 @@ export class WebApp {
       const identity = identityOf(c.account!);
       const name = text(c.body, 'name', 100); const zone = await this.checkZone(text(c.body, 'zone', 100)); const preferences = text(c.body, 'preferences', 1000);
       if (!name) throw new InputError('Enter your name.');
+      const contact: Row = {};
+      if (c.body.notificationPreference !== undefined) { contact.notificationPreference = text(c.body, 'notificationPreference', 12); if (contact.notificationPreference !== 'SMS' && contact.notificationPreference !== 'DISCORD_DM') throw new HttpError(400, 'Unknown notification preference.'); }
+      if (typeof c.body.smsOptedOut === 'boolean') contact.smsOptedOut = String(c.body.smsOptedOut);
       const rows = (await this.service.db.read('Members')).rows.filter(member => member.discordId === identity);
       if (!rows.length) {
         c.params.churchId = text(c.body, 'churchId', 40);
         await this.inChurch(c, church => this.service.register(church, identity, { name, phone: c.account!.phone, zone, preferences, isDriver: 'false' }));
       }
-      for (const row of rows) { c.params.churchId = row.churchId; await this.inChurch(c, church => this.service.patch('Members', church, { memberId: row.memberId }, { name, zone, preferences, ...(complete({ ...row, name, zone }) ? { profileStatus: 'COMPLETE' } : {}) })); }
+      for (const row of rows) { c.params.churchId = row.churchId; await this.inChurch(c, church => this.service.patch('Members', church, { memberId: row.memberId }, { name, zone, preferences, ...contact, ...(complete({ ...row, name, zone }) ? { profileStatus: 'COMPLETE' } : {}) })); }
       if (name !== c.account!.name) await this.accounts.patch(c.account!.accountId, { name });
     });
     this.on('POST', '/api/portal/church/:churchId/ride', 'user', async c => {
@@ -410,9 +431,14 @@ export class WebApp {
     this.on('POST', '/api/admin/church/:churchId/assign/move', 'admin', c => this.inChurch(c, church => moveRider(this.service, church, text(c.body, 'memberId', 80), text(c.body, 'driverId', 80))));
     this.on('POST', '/api/admin/church/:churchId/publish', 'admin', c => this.inChurch(c, church => this.service.patch('Churches', church, {}, { assignmentCompletedWeek: c.body.published === true ? weekDate(church, this.service.now()) : '' })));
     this.on('POST', '/api/admin/church/:churchId/notify', 'admin', c => {
-      const bridge = this.options.bridge;
-      if (!bridge) throw new InputError('Discord is not connected to this web app, so no messages can be sent. Riders and drivers still see their result in the portal once the week is published.');
-      return this.inChurch(c, church => notifyAssignments(this.service, church, (id, content) => bridge.dm(id, content)));
+      const notifier = this.options.notifier;
+      if (!notifier || (!notifier.sms && !notifier.dm)) throw new InputError('Neither SMS nor Discord is connected, so no messages can be sent. Riders and drivers still see their result in the portal once the week is published.');
+      return this.inChurch(c, church => notifyAssignments(this.service, church, notifier));
+    });
+    this.on('POST', '/api/admin/church/:churchId/ask-drivers', 'admin', c => {
+      const notifier = this.options.notifier;
+      if (!notifier || (!notifier.sms && !notifier.dm)) throw new InputError('Neither SMS nor Discord is connected, so drivers cannot be messaged.');
+      return this.inChurch(c, church => askDriversByMessage(this.service, church, notifier));
     });
     this.on('POST', '/api/admin/church/:churchId/discord', 'admin', async c => {
       const bridge = this.options.bridge; const action = text(c.body, 'action', 20);
@@ -463,7 +489,7 @@ export class WebApp {
         if (!isDiscordId(member.discordId)) { const identity = webIdentity(account.accountId); member = await this.inChurch(c, async church => { await this.service.patch('Members', church, { memberId: member.memberId }, { discordId: identity }); return { ...member, discordId: identity }; }); }
       }
       const code = await this.accounts.issueCode(account, false);
-      const sent = !!account.discordId && await this.deliver(account, `Your Chariot sign-in code is ${code}. Use it with your phone number on the "I have a code" screen. It works for 72 hours.`);
+      const sent = await this.deliver(account, `Your Chariot sign-in code is ${code}. Use it with your phone number on the "I have a code" screen. It works for 72 hours.`);
       return { code, sent, phone: account.phone };
     });
     this.on('POST', '/api/admin/church/:churchId/drivers', 'admin', c => this.inChurch(c, async church => {

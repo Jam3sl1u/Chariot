@@ -81,7 +81,8 @@ function WeekPage({ churchId }: { churchId: string }) {
 }
 
 function WeekBoard({ week, reload }: { week: Week; reload: () => Promise<void> }) {
-  const { busy, run } = useAction(); const toast = useToast();
+  const { busy, run } = useAction(); const toast = useToast(); const { session } = useApp();
+  const canNotify = session.config.canNotify;
   const [over, setOver] = useState(''); const [focus, setFocus] = useState(''); const [adding, setAdding] = useState('');
   const base = `/admin/church/${week.church.churchId}`;
   const act = (key: string, path: string, body: unknown, done?: string | ((result: any) => string)) => run(key, async () => { const result = await api(`${base}${path}`, body); await reload(); if (typeof done === 'function') toast(done(result)); }, typeof done === 'string' ? done : undefined);
@@ -152,7 +153,8 @@ function WeekBoard({ week, reload }: { week: Week; reload: () => Promise<void> }
         <button className="btn primary" disabled={!!busy || week.published || !week.timezoneValid} onClick={() => void act('run', '/assign/run', {}, 'Matching done.')}>{busy === 'run' ? 'Matching…' : model.planned ? 'Match new riders' : 'Run matching'}</button>
         <button className="btn" disabled={!!busy || week.published || !model.planned} onClick={() => { if (confirm('Clear every car for this Sunday and start over? Ride requests are kept.')) void act('reset', '/assign/reset', {}, 'Cars cleared.'); }}>Start over</button>
         <button className={`btn ${week.published ? '' : 'mint'}`} disabled={!!busy || !week.timezoneValid} onClick={() => void act('publish', '/publish', { published: !week.published }, week.published ? 'Reopened for changes.' : 'Published.')}>{week.published ? 'Reopen week' : 'Publish'}</button>
-        <button className="btn" disabled={!!busy || !week.discord.connected || !unnotified} title={week.discord.connected ? '' : 'Discord is not connected to this web app'} onClick={() => void act('notify', '/notify', {}, result => `Sent ${result.sent} Discord message${result.sent === 1 ? '' : 's'}${result.failed ? `; ${result.failed} could not be delivered and will be retried next time` : ''}.`)}>Send results on Discord{unnotified ? ` (${unnotified})` : ''}</button>
+        <button className="btn" disabled={!!busy || !canNotify || !unnotified} title={canNotify ? 'Each person gets a text or a Discord DM, whichever they chose' : 'Neither SMS nor Discord is connected'} onClick={() => void act('notify', '/notify', {}, result => `Sent ${result.sent} message${result.sent === 1 ? '' : 's'}${result.failed ? `; ${result.failed} could not be delivered and will be retried next time` : ''}.`)}>Send results{unnotified ? ` (${unnotified})` : ''}</button>
+        <button className="btn" disabled={!!busy || !canNotify || week.published} title="Asks every driver who has not answered yet, by text or Discord DM" onClick={() => void act('ask', '/ask-drivers', {}, result => result.sent || result.failed ? `Asked ${result.sent} driver${result.sent === 1 ? '' : 's'}${result.failed ? `; ${result.failed} could not be reached` : ''}.` : 'Every driver has already answered or been asked this week.')}>Message drivers</button>
         <span className="grow" />
         <span className="small muted">Discord{week.discord.connected ? '' : ' (not connected)'}:</span>
         <button className="btn small" disabled={!!busy || !week.discord.connected} onClick={() => { if (week.discord.postLive ? true : confirm('Post this week’s ride request in the rides channel now?')) void act('discord', '/discord', { action: 'post' }, week.discord.postLive ? 'This week’s post is already live.' : 'Posted.'); }}>{week.discord.postLive ? '✓ Ride post live' : 'Post ride request'}</button>

@@ -5,6 +5,8 @@ import { WebApp, type DiscordBridge, type WebResponse } from '../src/web/api.js'
 import { hashPassword, normalizePhone, verifyPassword } from '../src/web/accounts.js';
 import { createWebServer } from '../src/web/server.js';
 import { createDemo } from '../src/web/demo.js';
+import { Notifier } from '../src/services/notify.js';
+import { Telnyx } from '../src/services/sms.js';
 import { Bot } from '../src/bot.js';
 import { discordFixture } from './fixtures.js';
 
@@ -19,12 +21,13 @@ function browser(app: WebApp, ip = '10.0.0.1') {
   };
   return { get: (path: string) => call('GET', path), post: (path: string, body: unknown = {}) => call('POST', path, body), call };
 }
-function setup(options: { bridge?: boolean; minutes?: number } = {}) {
+function setup(options: { bridge?: boolean; minutes?: number; sms?: boolean; telnyx?: Telnyx } = {}) {
   const f = fixture();
   let clock = 1_000_000;
   const sent: { to: string; content: string }[] = []; const commands: unknown[] = [];
-  const bridge: DiscordBridge = { dm: async (to, content) => { sent.push({ to, content }); }, command: async command => { commands.push(command); return ['Completed.']; } };
-  const app = new WebApp({ service: f.service, bridge: options.bridge ? bridge : undefined, sessionMinutes: options.minutes ?? 30, clock: () => clock });
+  const bridge: DiscordBridge = { command: async command => { commands.push(command); return ['Completed.']; } };
+  const notifier = new Notifier(f.service, { dm: async (to, content) => { sent.push({ to, content }); }, sms: options.sms ? async (to, content) => { sent.push({ to, content }); } : undefined });
+  const app = new WebApp({ service: f.service, bridge: options.bridge ? bridge : undefined, notifier: options.bridge || options.sms ? notifier : undefined, telnyx: options.telnyx, sessionMinutes: options.minutes ?? 30, clock: () => clock });
   return { ...f, app, sent, commands, advance: (ms: number) => { clock += ms; } };
 }
 const signup = { name: 'Web Rider', phone: '(949) 555-0101', password: 'correct horse', churchId: 'a', zone: 'Zone a', preferences: '' };

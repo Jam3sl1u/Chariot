@@ -19,13 +19,18 @@ export interface ServerOptions extends WebOptions {
   trustProxy?: boolean;
 }
 
-function readBody(req: IncomingMessage) {
-  return new Promise<unknown>((resolveBody, reject) => {
+const header = (req: IncomingMessage, name: string) => { const value = req.headers[name]; return Array.isArray(value) ? value[0] : value; };
+function readRaw(req: IncomingMessage) {
+  return new Promise<string>((resolveBody, reject) => {
     let size = 0; const chunks: Buffer[] = [];
     req.on('data', (chunk: Buffer) => { size += chunk.length; if (size > MAX_BODY) { reject(new Error('too large')); req.destroy(); } else chunks.push(chunk); });
-    req.on('end', () => { if (!chunks.length) return resolveBody(undefined); try { resolveBody(JSON.parse(Buffer.concat(chunks).toString('utf8'))); } catch { reject(new Error('bad json')); } });
+    req.on('end', () => resolveBody(Buffer.concat(chunks).toString('utf8')));
     req.on('error', reject);
   });
+}
+async function readBody(req: IncomingMessage): Promise<unknown> {
+  const raw = await readRaw(req);
+  return raw ? JSON.parse(raw) : undefined;
 }
 
 /** The web app as a plain Node HTTP server: JSON under /api, the built frontend for everything else. */
@@ -40,6 +45,14 @@ export function createWebServer(options: ServerOptions) {
     try {
       const url = new URL(req.url ?? '/', 'http://localhost');
       const method = req.method ?? 'GET';
+      if (url.pathname === '/health') return json(res, 200, { ok: true });
+      if (url.pathname === '/api/webhooks/telnyx' && method === 'POST') {
+        // The signature covers the exact bytes, so this route reads the body unparsed.
+        let raw: string;
+        try { raw = await readRaw(req); } catch { return json(res, 400, { error: 'That request could not be read.' }); }
+        const result = await app.telnyxWebhook(raw, header(req, 'telnyx-signature-ed25519'), header(req, 'telnyx-timestamp'));
+        return json(res, result.status, result.body);
+      }
       if (url.pathname.startsWith('/api/')) {
         let body: unknown;
         if (method !== 'GET') {
