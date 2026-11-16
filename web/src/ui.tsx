@@ -79,7 +79,8 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
     </div>
   );
 }
-const COLORS = ['var(--coral)', 'var(--sky)', 'var(--mint)', 'var(--lilac)', 'var(--sun)', 'var(--rose)'];
+// Car and avatar colors: the brand yellow and blues first, then two quieter hues so six cars stay tellable apart.
+const COLORS = ['#ffc72c', '#6f9bff', '#a9c1f5', '#7cc4f8', '#4fd6a0', '#f7a66b'];
 export const colorAt = (index: number) => COLORS[index % COLORS.length];
 export function Avatar({ name, index }: { name: string; index?: number }) {
   const initials = name.trim().split(/\s+/).map(part => part[0]).slice(0, 2).join('').toUpperCase() || '?';

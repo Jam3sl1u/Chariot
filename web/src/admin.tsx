@@ -146,7 +146,7 @@ function WeekBoard({ week, reload }: { week: Week; reload: () => Promise<void> }
         <div className="stat"><b className="num">{cars.length}</b><span>Cars</span></div>
         <div className="stat"><b className="num">{model.seats}</b><span>Seats</span></div>
         <div className="stat"><b className="num">{model.seated}</b><span>Seated</span></div>
-        <div className="stat" style={waiting.length && model.planned ? { background: 'var(--coral)', color: '#1c1833' } : undefined}><b className="num">{waiting.length}</b><span style={waiting.length && model.planned ? { color: '#1c1833' } : undefined}>Waiting</span></div>
+        <div className="stat" style={waiting.length && model.planned ? { background: 'var(--coral)', color: '#0b1f4b' } : undefined}><b className="num">{waiting.length}</b><span style={waiting.length && model.planned ? { color: '#0b1f4b' } : undefined}>Waiting</span></div>
       </div>
       <div className="card flat row noprint">
         <button className="btn primary" disabled={!!busy || week.published || !week.timezoneValid} onClick={() => void act('run', '/assign/run', {}, 'Matching done.')}>{busy === 'run' ? 'Matching…' : model.planned ? 'Match new riders' : 'Run matching'}</button>
@@ -201,7 +201,7 @@ function Car({ driver, color, riders, members, over, onFocus, Rider, ...dropProp
   const used = riders.length; const size = Math.max(driver.seats, used);
   return (
     <div className={`car${over ? ' over' : ''}`} {...dropProps} onMouseEnter={() => onFocus(driver.driverId)} onMouseLeave={() => onFocus('')}>
-      <header style={{ background: color, color: '#1c1833' }}>
+      <header style={{ background: color, color: '#0b1f4b' }}>
         <strong className="grow">{driver.name || 'Driver'}</strong>
         <span className="small" style={{ fontWeight: 700 }}>{driver.homeZone}</span>
         <span className="seats" role="img" aria-label={`${used} of ${driver.seats} seats used`}>{Array.from({ length: size }, (_, i) => <i key={i} className={i < used ? (i >= driver.seats ? 'over' : 'full') : ''} />)}</span>
