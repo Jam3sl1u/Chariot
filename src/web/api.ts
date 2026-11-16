@@ -26,6 +26,8 @@ export interface WebOptions {
   /** Address lookup and driving distances for the pickup-location list. Each is optional. */
   geocoder?: Geocoder;
   distances?: DistanceMatrix;
+  /** Which data store is behind the Service, for the status page. */
+  store?: 'sheets' | 'postgres' | 'demo';
   /** Google Calendar sync for drivers. Optional. */
   calendar?: GoogleCalendar;
   /** Verifies and reads Telnyx webhooks. Inbound texts are refused without it. */
@@ -653,6 +655,20 @@ export class WebApp {
         if ((await this.service.churches()).some(church => church.churchId.toLowerCase() === churchId.toLowerCase())) throw new InputError('That church ID is already in use.');
         await this.service.db.save('Churches', row);
       });
+    });
+    this.on('GET', '/api/admin/services', 'super', async () => {
+      const o = this.options; const log = (await this.snapshot.rows('NotificationLog').catch(() => [])).slice(-200);
+      const since = this.service.now().minus({ days: 7 }).toISO()!;
+      const recent = log.filter(row => row.createdAt >= since);
+      return { services: [
+        { name: 'Data store', on: true, detail: o.store === 'postgres' ? 'Postgres (DATABASE_URL)' : o.store === 'demo' ? 'In-memory demo data' : 'Google Sheet', needs: 'DATA_STORE=postgres and DATABASE_URL to move to Postgres' },
+        { name: 'Discord bot', on: !!o.bridge, detail: o.bridge ? 'Attached: posts and DMs work from here' : 'Not attached to this process', needs: 'Run with npm start and WEB_PORT set' },
+        { name: 'Text messages (Telnyx)', on: !!o.notifier?.sms, detail: o.notifier?.sms ? o.telnyx ? 'Sending and replies are on' : 'Sending is on' : 'Off: codes and results go by Discord or the portal', needs: 'TELNYX_API_KEY, TELNYX_FROM_NUMBER; TELNYX_PUBLIC_KEY for replies' },
+        { name: 'Google Calendar', on: !!o.calendar, detail: o.calendar ? 'Drivers can connect their calendar' : 'Off', needs: 'GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET, GOOGLE_OAUTH_REDIRECT_URI, CALENDAR_TOKEN_ENC_KEY' },
+        { name: 'Address lookup (OpenStreetMap)', on: !!o.geocoder, detail: o.geocoder ? 'Available when adding a pickup location' : 'Off: coordinates are typed in by hand', needs: 'NOMINATIM_USER_AGENT' },
+        { name: 'Driving distances (Google Maps)', on: !!o.distances, detail: o.distances ? 'Available on the pickup locations page' : 'Off: matching uses seeded or straight-line distances', needs: 'GOOGLE_MAPS_API_KEY' },
+      ], messages: { sent: recent.filter(row => row.status === 'SENT').length, failed: recent.filter(row => row.status === 'FAILED').length, sms: recent.filter(row => row.channel === 'SMS' && row.status === 'SENT').length,
+        failures: recent.filter(row => row.status === 'FAILED').slice(-8).reverse().map(row => ({ at: row.createdAt, type: row.type, channel: row.channel, reason: row.failureReason })) } };
     });
     this.on('GET', '/api/admin/accounts', 'super', async () => ({ accounts: (await this.accounts.all()).filter(row => row.status !== 'DELETED').map(row => ({ accountId: row.accountId, name: row.name, phone: row.phone, role: row.role || 'MEMBER', adminChurches: adminChurches(row), active: !!row.passwordHash, discordLinked: !!row.discordId, lastLoginAt: row.lastLoginAt ?? '' })) }));
     this.on('POST', '/api/admin/accounts/:accountId', 'super', async c => {

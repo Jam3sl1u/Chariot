@@ -10,6 +10,9 @@ phase that precedes the full platform in PRD §1–28.
 - **Google Sheet** — the data store for every church; each data tab carries a `churchId`.
 - **Apps Script** ([`apps-script/Code.gs`](apps-script/Code.gs)) — the Saturday assignment run, once
   per church.
+- **Long-term services** (optional, off by default) — Postgres as the data store, Telnyx SMS, Google
+  Calendar, Google Distance Matrix and OpenStreetMap address lookup. Nothing is migrated: see
+  [`docs/services.md`](docs/services.md).
 - **Web app** (optional, beyond PRD §29) — a member portal and admin dashboard with phone + password
   sign-in. See [`docs/web-app.md`](docs/web-app.md); `npm run web:build && npm run web:demo` runs it
   on made-up data.
@@ -24,11 +27,14 @@ Setup, configuration and the exact manual acceptance test live in
 |---|---|
 | [`src/`](src/) | Bot: Discord handlers (`bot.ts`), business logic (`service.ts`), Sheets access (`sheets.ts`), assignment function (`assignment.ts`), zones, time, config. |
 | [`src/web/`](src/web/) | Web server: accounts and sessions (`accounts.ts`), JSON API (`api.ts`), assignment run and result DMs (`assign.ts`), HTTP server, demo data. |
+| [`src/services/`](src/services/) | Outside services: Telnyx SMS, notification channel choice, inbound replies, Google Calendar, geocoding and distances. |
+| [`src/postgres.ts`](src/postgres.ts), [`src/store.ts`](src/store.ts) | Postgres data store and the switch between it and the Sheet. |
 | [`web/`](web/) | Frontend (React + Vite): sign-in, member portal, admin dashboard. Built into `web/dist`. |
 | [`apps-script/`](apps-script/) | `Code.gs` (assignment run, trigger, sheet buttons, E2E tests) and `Reports.gs`. |
 | [`scripts/`](scripts/) | Sheet verification plus seed/migrate/verify helpers for zones, routing data and assignment tests. |
 | [`tests/`](tests/) | `node --test` suites using in-memory Sheets and Discord doubles. |
 | [`docs/discord-bot.md`](docs/discord-bot.md) | Install, supporting columns, timing/recovery, manual acceptance test. |
+| [`docs/services.md`](docs/services.md) | Postgres, SMS, Calendar, maps and hosting: how to switch each on, and how to move the data later. |
 | [`docs/web-app.md`](docs/web-app.md) | Web app: demo mode, configuration, sign-in, what members and admins can do. |
 | [`documentation/`](documentation/) | The PRD (read-only spec) and the pilot church's pickup-point seed data. |
 | [`AGENTS.md`](AGENTS.md) | Working agreement for AI coding agents: when to proceed vs. stop and ask. |
@@ -39,7 +45,8 @@ Setup, configuration and the exact manual acceptance test live in
 |---|---|
 | `npm start` | Runs the bot as one persistent process. With `WEB_PORT` set it also serves the web app. |
 | `npm run web:build` / `web:demo` / `web` / `web:dev` | Build the frontend; run the web app on in-memory demo data; run it against the Sheet without the bot; frontend dev server. |
-| `npm run setup:sheets` | Appends the approved supporting headers to the existing tabs and creates the `Broadcasts`, `Schedules`, `ZoneDistances` and `Accounts` tabs if missing (bot stopped). |
+| `npm run db:migrate` / `db:import-sheet` | Create or extend the Postgres tables; copy the Sheet into empty Postgres tables (supports `--dry-run`). Neither runs on its own. |
+| `npm run setup:sheets` | Appends the approved supporting headers to the existing tabs and creates the `Broadcasts`, `Schedules`, `ZoneDistances`, `Accounts`, `NotificationLog` and `WebhookEvents` tabs if missing (bot stopped). |
 | `npm run verify:sheets` | Checks API access and headers without printing IDs or data. |
 | `npm run migrate:zones-global` / `seed:priority-zones` / `seed:routing-data` | One-time zone and routing-data setup. |
 | `npm run seed:assignment-test` / `verify:assignment-test` | Seed and check two-church assignment test data. |
@@ -73,7 +80,7 @@ Status reflects the code on `main`. "Not built" means no code exists for it yet.
 | MVP-004 | Driver YES/NO reply sets `isAvailableThisWeek` for that driver's church | Done | `src/service.ts`, `src/bot.ts` |
 | MVP-005 | Saturday Apps Script loops `Churches` and assigns riders to drivers per church, never mixing churches | Done in Apps Script, not yet verified against live data. The matching prefers same housing, then seeded distance, then zone priority, which goes beyond §29's "fixed zone-priority" wording. | `apps-script/Code.gs`, `src/assignment.ts` |
 | MVP-006 | Unseated riders written with blank `driverId` and an `unassignedReason` | Done | `apps-script/Code.gs` |
-| MVP-007 | Bot-side trigger DMs drivers and members their results and sets `notified = true` | **Partly built.** An admin can send results from the web dashboard (needs the bot attached); it marks `notified` and does not re-send. There is still no automatic Saturday trigger. Not yet tried against live Discord. | `src/web/assign.ts` |
+| MVP-007 | Bot-side trigger DMs drivers and members their results and sets `notified = true` | Built, not yet tried against live Discord or Telnyx. A scheduled `/rides notify church:ID` publishes the week and sends results (text or DM), marks `notified`, never re-sends, and holds everything back while a rider is unseated. Admins can also send from the dashboard. | `src/web/assign.ts`, `src/bot.ts` |
 | MVP-008 | Apps Script holds a script lock for its run | Done | `apps-script/Code.gs` (`LockService`) |
 | MVP-009 | Clear active-post and availability state on every process start; no automatic scheduled work | **Superseded by James's decision.** Scheduled work is now in scope (see "Added beyond PRD §29"). Commit `e9a7d1f` also stopped clearing state on startup, deliberately. The timer only touches a church that has an enabled `Schedules` row. | `src/bot.ts`, `src/schedule.ts` |
 
@@ -86,7 +93,7 @@ Status reflects the code on `main`. "Not built" means no code exists for it yet.
 | M.3 | Driver ask and reply handling against the Sheet | Done |
 | M.4 | Assignment as a pure function, with edge-case tests | Done (`tests/assignment.test.ts`) |
 | M.5 | Apps Script port, Saturday trigger, lock | Done; run the manual two-church check before relying on the trigger |
-| M.6 | Bot sends assignment DMs and marks `notified` | Partly: manual send from the web dashboard; no timer (MVP-007) |
+| M.6 | Bot sends assignment DMs and marks `notified` | Done in code (scheduled `/rides notify` or the dashboard); not yet run live |
 | M.7 | Full dry-run week with seeded data for both churches | Not done |
 | M.8 | Pilot launch with both real churches | Not done |
 
@@ -113,16 +120,23 @@ Status reflects the code on `main`. "Not built" means no code exists for it yet.
   `latitude`/`longitude` on `Zones` (run `npm run setup:sheets`). The dashboard can run the assignment
   pass itself, with the same rules as the Apps Script. See [docs/web-app.md](docs/web-app.md).
 
+- **Long-term service connectors:** a Postgres store behind the same interface as the Sheet, Telnyx
+  SMS with channel choice and YES/NO/STOP replies, Google Calendar sync for drivers, driving
+  distances and address lookup, scheduled `/rides assign`, `/rides notify` and
+  `/rides message-drivers`, and a Dockerfile for Railway. All are off until configured and no data
+  has been moved. See [docs/services.md](docs/services.md).
+
 ## Not in the MVP (PRD §29.4)
 
-Postgres/Prisma, SMS, +1 guests, standing rides, waitlist autofill,
-detour-cost routing, Calendar sync, and self-service church onboarding. See the PRD for the full
+The PRD's full Prisma data model, +1 guests, standing rides, waitlist autofill,
+detour-cost routing, and self-service church onboarding. See the PRD for the full
 build these move to once the MVP graduation criteria (PRD §29.10) are met.
 
 ## Open items
 
-- **Assignment notifications (MVP-007 / M.6):** results can be sent by hand from the web dashboard;
-  an automatic Saturday send is still missing.
+- **Service accounts to create:** Neon, Telnyx (toll-free verification takes 4–8 weeks), and a Google
+  Cloud project for Calendar and Distance Matrix. The connectors are tested against stand-ins only.
+- **Data migration:** not done. `npm run db:import-sheet` is ready for when you choose to move.
 - **Web app decisions to confirm:** password hashes live in the `Accounts` tab of the shared Sheet;
   the session timeout defaults to 30 minutes rather than the PRD's 5; a person who joins on the web
   and later reacts in Discord with a different phone ends up with two profiles (no merge tool yet).

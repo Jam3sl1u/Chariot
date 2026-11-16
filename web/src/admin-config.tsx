@@ -335,3 +335,39 @@ export function DataPage() {
     </>
   );
 }
+
+// ---- Which outside services are connected ----
+interface ServiceRow { name: string; on: boolean; detail: string; needs: string }
+export function ServicesPage() {
+  const state = useLoad(() => api<{ services: ServiceRow[]; messages: { sent: number; failed: number; sms: number; failures: { at: string; type: string; channel: string; reason: string }[] } }>('/admin/services'), []);
+  const messages = state.data?.messages;
+  return (
+    <>
+      <header><p className="eyebrow">Super-admin</p><h1>Services</h1></header>
+      <p className="muted">What this site is connected to right now. Each one switches on by itself when its settings are added to the server and it is restarted.</p>
+      <Loading state={state}>
+        <div className="grid two">
+          {state.data?.services.map(service => (
+            <article key={service.name} className={`card stack tight ${service.on ? '' : 'flat'}`}>
+              <div className="row between"><h3>{service.name}</h3><span className={`pill ${service.on ? 'ok' : 'quiet'}`}>{service.on ? 'Connected' : 'Off'}</span></div>
+              <p>{service.detail}</p>
+              {!service.on && <p className="small muted">To switch on: <code>{service.needs}</code></p>}
+            </article>
+          ))}
+        </div>
+        {messages && <section className="card stack">
+          <h2>Messages, last 7 days</h2>
+          <div className="grid stats">
+            <div className="stat"><b className="num">{messages.sent}</b><span>Delivered</span></div>
+            <div className="stat"><b className="num">{messages.sms}</b><span>By text</span></div>
+            <div className="stat"><b className="num">{messages.failed}</b><span>Failed</span></div>
+          </div>
+          {messages.failures.length > 0 && <div className="tablewrap"><table>
+            <thead><tr><th>When</th><th>Message</th><th>Channel</th><th>Why</th></tr></thead>
+            <tbody>{messages.failures.map((row, i) => <tr key={i}><td>{new Date(row.at).toLocaleString()}</td><td>{row.type.replaceAll('_', ' ').toLowerCase()}</td><td>{row.channel === 'SMS' ? 'Text' : 'Discord DM'}</td><td>{row.reason}</td></tr>)}</tbody>
+          </table></div>}
+        </section>}
+      </Loading>
+    </>
+  );
+}

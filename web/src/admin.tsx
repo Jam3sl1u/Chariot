@@ -4,7 +4,7 @@ import { RouteMap } from './art';
 import { useApp } from './app';
 import { Avatar, Link, Loading, Toggle, colorAt, downloadCsv, go, prettyDate, useAction, useLoad, useToast } from './ui';
 import { PeoplePage } from './admin-people';
-import { AccessPage, AutomationsPage, DataPage, HistoryPage, SettingsPage, ZonesPage } from './admin-config';
+import { AccessPage, AutomationsPage, DataPage, HistoryPage, ServicesPage, SettingsPage, ZonesPage } from './admin-config';
 
 export function AdminArea({ path }: { path: string }) {
   const { session } = useApp();
@@ -19,6 +19,7 @@ export function AdminArea({ path }: { path: string }) {
   else if (scope === 'zones' && isSuper) screen = <ZonesPage />;
   else if (scope === 'access' && isSuper) screen = <AccessPage />;
   else if (scope === 'data' && isSuper) screen = <DataPage />;
+  else if (scope === 'services' && isSuper) screen = <ServicesPage />;
   else screen = <Overview />;
   const base = `/admin/c/${churchId}`;
   return (
@@ -38,6 +39,7 @@ export function AdminArea({ path }: { path: string }) {
           <Link to="/admin/zones" on={scope === 'zones'}>📍 Pickup locations</Link>
           <Link to="/admin/access" on={scope === 'access'}>🔑 Access</Link>
           <Link to="/admin/data" on={scope === 'data'}>▦ Sheet data</Link>
+          <Link to="/admin/services" on={scope === 'services'}>🔌 Services</Link>
         </>}
       </aside>
       <main className="stack" style={{ gap: 22, minWidth: 0 }}>{screen}</main>

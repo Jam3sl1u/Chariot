@@ -100,7 +100,7 @@ export async function createDemo(): Promise<WebOptions & { service: Service }> {
     },
   };
   return {
-    service, bridge, notifier, sessionMinutes: 30,
+    service, bridge, notifier, store: 'demo', sessionMinutes: 30,
     demo: { outbox, accounts: [
       { label: 'Super-admin', phone: owner.phone, password: PASSWORD }, { label: 'Church admin', phone: admin.phone, password: PASSWORD },
       { label: 'Rider', phone: rider.phone, password: PASSWORD }, { label: 'Driver', phone: driver.phone, password: PASSWORD },

@@ -1,5 +1,6 @@
 import { Service } from '../service.js';
 import { openStore } from '../store.js';
+import { storeConfig } from '../config.js';
 import { createDemo } from './demo.js';
 import { createWebServer, type ServerOptions } from './server.js';
 import type { WebOptions } from './api.js';
@@ -35,6 +36,6 @@ export async function startWeb(options: WebOptions, env = process.env) {
 async function main() {
   if (process.argv.includes('--demo')) { await startWeb(await createDemo()); return; }
   const service = new Service(openStore());
-  await startWeb({ service, ...messaging(service) });
+  await startWeb({ service, store: storeConfig().kind, ...messaging(service) });
 }
 if (import.meta.url === `file://${process.argv[1]}`) main().catch(error => { console.error(`Web startup failed: ${error instanceof Error && !('status' in error) && !('code' in error) ? error.message : 'check environment variables, credentials and Sheet headers (npm run setup:sheets).'}`); process.exitCode = 1; });

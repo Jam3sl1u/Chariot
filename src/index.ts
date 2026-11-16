@@ -1,4 +1,5 @@
 import { openStore } from './store.js';
+import { storeConfig } from './config.js';
 import { Service } from './service.js';
 import { Bot, createClient } from './bot.js';
 
@@ -15,6 +16,6 @@ async function main() {
   bot.notifier = channels.notifier;
   if (channels.calendar) { const { syncCalendars } = await import('./services/calendar.js'); const calendar = channels.calendar; bot.afterPublish = churchId => syncCalendars(service, churchId, calendar); }
   // The web app is opt-in. Sharing this process means it shares the bot's single-writer queue and can post through the bot.
-  if (process.env.WEB_PORT?.trim()) await startWeb({ service, bridge: { command: command => bot.runCommand(command) }, ...channels });
+  if (process.env.WEB_PORT?.trim()) await startWeb({ service, store: storeConfig().kind, bridge: { command: command => bot.runCommand(command) }, ...channels });
 }
 main().catch(() => { console.error('Bot startup failed. Check environment variables, credentials, Sheet headers (or the database) and Discord permissions.'); process.exitCode = 1; });

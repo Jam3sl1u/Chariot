@@ -47,8 +47,9 @@ People sign in with **phone number + password** (PRD WEB-003).
 - **Already registered in Discord:** if the phone matches a finished Discord registration, the
   account is not created outright. A 6-digit code goes to that person's Discord DMs; entering it
   ties the web sign-in to the existing profile, so their rides stay on one record.
-- **Forgot password** (`/code`): a 6-digit code by Discord DM, valid 10 minutes. There is no SMS, so
-  someone without Discord asks an admin, who issues an 8-character code (valid 72 hours) from
+- **Forgot password** (`/code`): a 6-digit code, valid 10 minutes, by text message when Telnyx is set
+  up (see [services.md](services.md)) and otherwise by Discord DM. Someone who can be reached by
+  neither asks an admin, who issues an 8-character code (valid 72 hours) from
   People → **Invite** / **Reset code**. The same button activates a member an admin added by hand.
 - Sessions end after inactivity, with a warning and a "stay signed in" button first. A restart of
   the process signs everyone out (sessions are kept in memory).
@@ -79,7 +80,10 @@ Someone who joined on the web has no Discord ID. Their Members and Drivers rows 
   `ask` that replaces the post still resets every driver, as documented in `discord-bot.md`.
 - Add another church (the one profile is reused), edit their profile, change password, see past rides.
 
-Not built: +1 guests (deferred, MVP-003), standing requests, special requests, Calendar sync, SMS.
+- Choose text message or Discord DM for notifications, opt out of texts, and (drivers) connect
+  Google Calendar, when those services are switched on.
+
+Not built: +1 guests (deferred, MVP-003), standing requests, special requests.
 
 ## What admins can do (`/admin`)
 
@@ -92,6 +96,7 @@ Not built: +1 guests (deferred, MVP-003), standing requests, special requests, C
 | Schedules | Create, edit, enable and disable scheduled jobs, with last run and errors. Super-admins also edit and run broadcasts. | Schedules, Broadcasts tabs |
 | Pickup locations | Shared location list with priority and map coordinates. | Zones tab |
 | Access | Roles per account; add a church. | — |
+| Services | Which outside services are connected, what each needs, and message delivery for the last 7 days. | — |
 | Sheet data | Every tab as a grid: filter, sort, click a cell to edit, add a row, export CSV. | The Sheet itself |
 
 Things to know:
@@ -102,9 +107,10 @@ Things to know:
   availability counts only for the week it was given. Use either the Apps Script trigger or the
   dashboard for a given week, not both at once.
 - **Publish** sets `assignmentCompletedWeek`, which is what already closes new requests in the bot.
-- **Send results on Discord** is the manual version of MVP-007. It needs the bot attached. A failed
-  DM leaves that row un-notified so the next send retries it. Web-only people are marked notified
-  without a DM, since the portal shows them the result.
+- **Send results** reaches each person by text or Discord DM, whichever they chose, with the other
+  as fallback. A failed delivery leaves that row un-notified so the next send retries it. Someone
+  who cannot be reached either way is marked notified, since the portal shows them the result.
+- **Message drivers** asks every driver who has not answered this week.
 - Nothing in the web app deletes or reorders Sheet rows.
 - The Sheet data grid refuses a save if the row changed since it was loaded.
 - Page loads share a 4-second read cache to stay inside the Sheets quota, so a change made in

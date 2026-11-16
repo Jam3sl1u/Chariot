@@ -1,0 +1,7 @@
+node_modules
+web/dist
+.env
+.env.*
+service-account-key.json
+*.pem
+.git
