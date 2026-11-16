@@ -21,9 +21,9 @@ export type Tab = keyof typeof columns;
  * Informational columns: if the header has not been added yet (setup:sheets not run), the value is
  * skipped rather than failing the write, so a deploy can't break registration.
  */
-const softColumns = new Set(['canDrive', 'discordUsername', 'source', 'latitude', 'longitude']);
+export const softColumns = new Set(['canDrive', 'discordUsername', 'source', 'latitude', 'longitude']);
 /** Tabs that are not scoped to one church, keyed by their own identifier column. */
-const sharedKey: Partial<Record<Tab, string>> = { Zones: 'zoneId', Broadcasts: 'broadcastId', Schedules: 'jobId', ZoneDistances: 'locationA', Accounts: 'accountId' };
+export const sharedKey: Partial<Record<Tab, string>> = { Zones: 'zoneId', Broadcasts: 'broadcastId', Schedules: 'jobId', ZoneDistances: 'locationA', Accounts: 'accountId' };
 export interface Table { headers: string[]; rows: Row[] }
 export interface Storage {
   read(tab: Tab): Promise<Table>;
