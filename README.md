@@ -6,7 +6,7 @@ Chariot coordinates weekly church rides in Discord. Members register and request
 
 It is a TypeScript Node bot (`discord.js`, Google Sheets API) plus an Apps Script workbook. One spreadsheet can hold more than one church. Each data row carries a `churchId`. Churches are expected to share one Discord server and one rides channel. The bot tells them apart by the id of the current weekly post.
 
-There is no web app in this repository, and no working public demo.
+It also has an optional web app (a member portal and admin dashboard) and optional long-term service connectors, all off until configured. See [`docs/web-app.md`](docs/web-app.md) and [`docs/services.md`](docs/services.md). `npm run web:build && npm run web:demo` runs the web app on made-up data. There is no working public demo.
 
 ## Operational status
 
@@ -180,7 +180,9 @@ npm run verify:sheets
 npm start
 ```
 
-`setup:sheets` appends supporting headers and creates the `Broadcasts` and `Schedules` tabs if they are missing. It does not create the six base tabs or invite the bot. Column lists, permissions, the Saturday script install, and the manual test are in [`docs/discord-bot.md`](docs/discord-bot.md).
+`setup:sheets` appends supporting headers and creates the `Broadcasts`, `Schedules`, `ZoneDistances`, `Accounts`, `NotificationLog` and `WebhookEvents` tabs if they are missing. It does not create the six base tabs or invite the bot. Column lists, permissions, the Saturday script install, and the manual test are in [`docs/discord-bot.md`](docs/discord-bot.md).
+
+Web app: set `WEB_PORT` (and `WEB_ADMIN_PHONE` / `WEB_ADMIN_PASSWORD` for the first super-admin) and `npm start` also serves it. `npm run web:build` builds the frontend, `npm run web:demo` runs it on in-memory demo data, `npm run web` runs it against the Sheet without the bot, and `npm run web:dev` is the frontend dev server. Postgres, SMS, Calendar and maps are switched on separately; see [`docs/services.md`](docs/services.md). `npm run db:migrate` and `db:import-sheet` create the Postgres tables and copy the Sheet into them; neither runs on its own.
 
 One-time data scripts, also with the bot stopped: `npm run migrate:zones-global`, `npm run seed:priority-zones`, `npm run seed:routing-data`. `npm run seed:assignment-test` and `npm run verify:assignment-test` load and check two-church test rows. Do not point those at a Sheet the live bot is writing.
 
@@ -194,6 +196,10 @@ One-time data scripts, also with the bot stopped: `npm run migrate:zones-global`
 | [`src/schedule.ts`](src/schedule.ts) | Job parsing, due check, retry limit. |
 | [`src/sheets.ts`](src/sheets.ts) | Sheets client, headers, retries. |
 | [`src/broadcast.ts`](src/broadcast.ts) | Broadcast row validation. |
+| [`src/web/`](src/web/) | Web server: accounts and sessions, JSON API, assignment run and result messages, demo data. |
+| [`src/services/`](src/services/) | Outside services: Telnyx SMS, notification channel choice, Google Calendar, geocoding and distances. |
+| [`src/postgres.ts`](src/postgres.ts), [`src/store.ts`](src/store.ts) | Postgres data store and the switch between it and the Sheet. |
+| [`web/`](web/) | Frontend (React + Vite): sign-in, member portal, admin dashboard, street route map. Built into `web/dist`. |
 | [`apps-script/Code.gs`](apps-script/Code.gs) | Saturday assignment, trigger, lock, sheet buttons. |
 | [`apps-script/Reports.gs`](apps-script/Reports.gs) | Weekly groups and ride manifest. |
 | [`tests/`](tests/) | In-memory tests. |
@@ -213,7 +219,7 @@ One-time data scripts, also with the bot stopped: `npm run migrate:zones-global`
 
 ## Limitations
 
-- Nobody is DM'd their Saturday assignment. `notified` stays false.
+- Assignment results are sent only by the scheduled `/rides notify` or the dashboard's Send results button, and that has not been tried against live Discord or Telnyx.
 - A live dry run and a pilot with real churches are not recorded here. Multi-church support in code is not the same thing as more than one club using it.
 - Two bot processes can both post. Run one.
 - Catch-up stops at the end of the church's week. A job missed until Monday is skipped.
@@ -229,11 +235,13 @@ One-time data scripts, also with the bot stopped: `npm run migrate:zones-global`
 2. Run and record the manual two-church assignment check, then the acceptance test in [`docs/discord-bot.md`](docs/discord-bot.md) (M.5, M.7, M.8).
 3. Decide whether the PRD's zone-priority rule or the code's housing-and-distance rule is the one to keep.
 4. Guest rides stay deferred until someone decides the product (MVP-003).
-5. The web app, SMS, standing requests, and the rest of PRD sections 1 to 28 stay out of this repo until the MVP graduation criteria in the PRD are met.
+5. Standing requests and the rest of PRD sections 1 to 28 stay out of this repo until the MVP graduation criteria in the PRD are met. The web app and SMS are built beyond the MVP and unverified live.
 
 ## More detail
 
 - [Install, columns, scheduler, and the manual test](docs/discord-bot.md)
+- [Web app: demo mode, configuration, sign-in, what members and admins can do](docs/web-app.md)
+- [Postgres, SMS, Calendar, maps and hosting](docs/services.md)
 - [Requirement status and evidence](docs/requirements-history.md)
 - [Generated change history](docs/change-history.md) and [`CHANGELOG.md`](CHANGELOG.md)
 - [PRD](documentation/prd/Chariot_PRD_v2_3.md), section 29 is the MVP

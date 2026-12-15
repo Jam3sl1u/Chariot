@@ -214,14 +214,38 @@ export class Service {
   async reaction(church: Row, discordId: string, messageId: string, added: boolean, username?: string) {
     const week = weekDate(church, this.now());
     if (messageId !== church.activeMessageId || church.activeWeekDate !== week) return;
-    const { member, ride } = await this.request(church, discordId, week, added ? username : undefined);
+    await this.setRequest(church, discordId, added, username);
+  }
+  /**
+   * Creates, restores or cancels this week's ride request. `source` marks where a request came from:
+   * `WEB` requests have no Discord reaction behind them, so `/rides sync` leaves them alone.
+   */
+  async setRequest(church: Row, discordId: string, wanted: boolean, username?: string, source?: string) {
+    const week = weekDate(church, this.now());
+    const { member, ride } = await this.request(church, discordId, week, wanted ? username : undefined);
     const key = { memberId: member.memberId, weekDate: week };
-    if (added && church.assignmentCompletedWeek === week && ride?.status !== 'PENDING') throw new InputError('Assignments have run for this week. Please contact an admin.');
-    if (!added && !ride) return;
+    if (wanted && church.assignmentCompletedWeek === week && ride?.status !== 'PENDING') throw new InputError('Assignments have run for this week. Please contact an admin.');
+    if (!wanted && !ride) return;
     await this.patch('RideRequests', church, key, {
-      requestId: ride?.requestId || randomUUID(), status: added ? 'PENDING' : 'CANCELLED',
+      requestId: ride?.requestId || randomUUID(), status: wanted ? 'PENDING' : 'CANCELLED',
       ...(!ride ? { hasPlusOne: 'false', plusOneName: '', plusOnePhone: '', plusOnePromptId: '' } : {}),
+      ...(source !== undefined && wanted ? { source } : {}),
     });
+  }
+  /**
+   * Sets a driver's availability without a Discord reaction (web portal or admin override). It is
+   * recorded like a hand edit in the Sheet (`respondedWeek` blank), so `/rides sync` does not undo it.
+   */
+  async setAvailability(church: Row, discordId: string, available: boolean) {
+    const week = weekDate(church, this.now());
+    const rows = (await this.rows('Drivers', church)).filter(d => d.discordId === discordId);
+    if (rows.length > 1) throw new InputError('Duplicate driver rows for you in this church; contact an admin.');
+    const row = rows[0];
+    if (!row) throw new InputError('Sign up as a driver first.');
+    if (row.isActive?.toLowerCase() === 'false') throw new InputError('Your driver access for this church is turned off. Ask an admin.');
+    const alreadyIn = truth(row.isAvailableThisWeek) && row.availabilityWeek === week;
+    if (available && church.assignmentCompletedWeek === week && !alreadyIn) throw new InputError('Assignments have run for this week. Please contact an admin.');
+    await this.patch('Drivers', church, { driverId: row.driverId }, { isAvailableThisWeek: String(available), availabilityWeek: week, respondedWeek: '' });
   }
   async driverReply(church: Row, discordId: string, promptId: string, text: string) {
     const answer = yesNo(text);

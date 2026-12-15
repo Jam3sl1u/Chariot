@@ -17,15 +17,17 @@ export function renderMessage(template: string, church: Row, week: string) {
 }
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
+/** `post`, `ask-drivers`, `sync` and `broadcast` are also Discord slash commands; the rest run only from a schedule or the dashboard. */
+export type ChurchCommandKind = 'post' | 'ask-drivers' | 'sync' | 'assign' | 'notify' | 'message-drivers';
 export type Command =
-  | { kind: 'post' | 'ask-drivers' | 'sync'; churchId: string }
+  | { kind: ChurchCommandKind; churchId: string }
   | { kind: 'broadcast'; name: string };
 
 /** Accepts only the exact admin command text; anything else is an error, never a guess. */
 export function parseCommand(text: string): Command {
-  const match = /^\/rides (post|ask-drivers|sync) church:(\S+)$/.exec(text.trim()) ?? /^\/rides (broadcast) name:(\S+)$/.exec(text.trim());
-  if (!match) throw new InputError('command must be exactly one of: /rides post church:ID, /rides ask-drivers church:ID, /rides sync church:ID, /rides broadcast name:ID.');
-  return match[1] === 'broadcast' ? { kind: 'broadcast', name: match[2] } : { kind: match[1] as 'post' | 'ask-drivers' | 'sync', churchId: match[2] };
+  const match = /^\/rides (post|ask-drivers|sync|assign|notify|message-drivers) church:(\S+)$/.exec(text.trim()) ?? /^\/rides (broadcast) name:(\S+)$/.exec(text.trim());
+  if (!match) throw new InputError('command must be exactly one of: /rides post church:ID, /rides ask-drivers church:ID, /rides sync church:ID, /rides assign church:ID, /rides notify church:ID, /rides message-drivers church:ID, /rides broadcast name:ID.');
+  return match[1] === 'broadcast' ? { kind: 'broadcast', name: match[2] } : { kind: match[1] as ChurchCommandKind, churchId: match[2] };
 }
 
 export interface Job {
