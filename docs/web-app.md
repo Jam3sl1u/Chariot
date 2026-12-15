@@ -89,7 +89,7 @@ Not built: +1 guests (deferred, MVP-003), standing requests, special requests.
 
 | Page | What it does | Sheet equivalent |
 |---|---|---|
-| This week | Riders, cars and a map. **Run matching** seats new riders and keeps existing seats; drag a rider between cars or use the Move menu; **Start over** clears the week's cars; **Publish** closes new requests and shows results to members; **Send results on Discord** DMs drivers and riders once. Export CSV and Print. | Apps Script Run / Reset buttons, Weekly Groups and Ride Manifest reports, `assignmentCompletedWeek` |
+| This week | Riders, cars and a street map of each car's route (hover a car to zoom to it). **Run matching** seats new riders and keeps existing seats; drag a rider between cars (mouse, touch, or Space and the arrow keys) or use the Move menu; **Start over** clears the week's cars; **Publish** closes new requests and shows results to members; **Send results on Discord** DMs drivers and riders once. Export CSV and Print. | Apps Script Run / Reset buttons, Weekly Groups and Ride Manifest reports, `assignmentCompletedWeek` |
 | People | Members and drivers: edit, add by hand, add a ride request for someone, issue a sign-in code, make a driver, switch availability or a driver off. | Members, Drivers, RideRequests tabs |
 | History | Requests, seated and not-seated counts per Sunday. | — |
 | Settings | Name, timezone, the three message templates. Discord IDs are super-admin only. | Churches tab |
@@ -112,6 +112,15 @@ Things to know:
   who cannot be reached either way is marked notified, since the portal shows them the result.
 - **Message drivers** asks every driver who has not answered this week.
 - Nothing in the web app deletes or reorders Sheet rows.
+- **The route map** is Leaflet (`web/src/map.tsx`) drawing the Zones tab's latitude and longitude over
+  OpenStreetMap tiles. Locations without coordinates are left off the map. The server's
+  Content-Security-Policy allows images from `https://tile.openstreetmap.org` and nowhere else
+  outside the site, so changing the tile URL in `map.tsx` means changing `MAP_TILES` in
+  `src/web/server.ts` to match. OpenStreetMap's own tile servers are meant for light use only; a busy
+  deployment should move to a provider such as MapTiler or Stadia.
+- **Animation** uses the `motion` library (`web/src/fx.tsx`): riders travel to their new car, numbers
+  count up, pages and sign-up steps slide. It is switched off for anyone whose device asks for
+  reduced motion. Drag and drop is `@dnd-kit/core`.
 - The Sheet data grid refuses a save if the row changed since it was loaded.
 - Page loads share a 4-second read cache to stay inside the Sheets quota, so a change made in
   Discord or in the Sheet can take a few seconds to appear.

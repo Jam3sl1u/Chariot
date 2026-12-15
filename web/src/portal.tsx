@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { api, type Portal, type PortalChurch, type ZonePoint } from './api';
-import { RouteMap } from './art';
+import { rise, spring } from './fx';
+import { RouteMap } from './map';
 import { useApp } from './app';
 import { Avatar, Field, Loading, Modal, Toggle, message, ordinal, prettyDate, prettyPhone, useAction, useLoad, useToast } from './ui';
 
@@ -23,7 +25,7 @@ export function PortalHome() {
                 <p className="eyebrow">Hi {session.user!.name.split(' ')[0]} — this Sunday</p>
                 <h1>{sunday ? prettyDate(sunday, { month: 'long', day: 'numeric' }) : 'Your rides'}</h1>
               </header>
-              <div className="grid two">{mine.map(church => <ChurchCard key={church.churchId} church={church} zones={data.zones} reload={state.reload} />)}</div>
+              <motion.div className="grid two" initial="hidden" animate="show" transition={{ staggerChildren: 0.08 }}>{mine.map(church => <ChurchCard key={church.churchId} church={church} zones={data.zones} reload={state.reload} />)}</motion.div>
               {others.length > 0 && (
                 <section className="stack">
                   <h2>Other churches</h2>
@@ -46,11 +48,12 @@ function ChurchCard({ church, zones, reload }: { church: PortalChurch; zones: Zo
   const active = ride && ride.status !== 'CANCELLED';
   const tint = ride?.status === 'ASSIGNED' ? 'tint-mint' : ride?.status === 'UNASSIGNED' ? 'tint-coral' : ride?.status === 'PENDING' ? 'tint-sun' : '';
   return (
-    <article className={`card stack ${tint}`}>
+    <motion.article layout transition={spring} variants={rise} className={`card stack ${tint}`}>
       <div className="row between">
         <h2>{church.churchName}</h2>
-        {ride ? <span className={`pill ${RIDE_PILL[ride.status][0]}`}>{RIDE_PILL[ride.status][1]}</span> : <span className="pill quiet">No ride requested</span>}
+        <AnimatePresence mode="wait" initial={false}><motion.span key={ride?.status ?? 'none'} initial={{ scale: 0.4, opacity: 0, rotate: -8 }} animate={{ scale: 1, opacity: 1, rotate: 0 }} exit={{ scale: 0.6, opacity: 0 }} transition={spring}>{ride ? <span className={`pill ${RIDE_PILL[ride.status][0]}`}>{RIDE_PILL[ride.status][1]}</span> : <span className="pill quiet">No ride requested</span>}</motion.span></AnimatePresence>
       </div>
+      <AnimatePresence mode="popLayout" initial={false}><motion.div key={ride?.status ?? 'none'} className="stack" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.22 }}>
       {ride?.status === 'ASSIGNED' && <>
         <div className="row"><Avatar name={ride.driverName || 'Driver'} /><div><div className="eyebrow">Your driver</div><h3 style={{ fontSize: '1.5rem' }}>{ride.driverName || 'Your driver'}</h3></div></div>
         <p>You are the <strong>{ordinal(ride.stop ?? 1)} of {ride.stops} pickup{ride.stops === 1 ? '' : 's'}</strong>, at <strong>{church.pickup || 'your pickup location'}</strong>.</p>
@@ -60,10 +63,11 @@ function ChurchCard({ church, zones, reload }: { church: PortalChurch; zones: Zo
       {ride?.status === 'UNASSIGNED' && <div className="banner bad" role="status">We could not seat you yet. {ride.reason} Your church admin can see this and will follow up.</div>}
       {ride?.status === 'CANCELLED' && <p>You cancelled this week's ride. Changed your mind?</p>}
       {!ride && <p>{church.published ? 'Rides for this Sunday are already matched. Ask your church admin if you still need one.' : 'Need a ride this Sunday? One tap and you are on the list.'}</p>}
+      </motion.div></AnimatePresence>
       <div className="row">
         {active
           ? <button className="btn danger" disabled={busy === 'ride'} onClick={() => { if (confirm('Cancel your ride for this Sunday?')) void setRide(false); }}>Cancel my ride</button>
-          : <button className="btn primary big" disabled={busy === 'ride' || (church.published && !ride)} onClick={() => void setRide(true)}>{ride ? 'Request a ride again' : 'I need a ride'}</button>}
+          : <motion.button whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.93, rotate: -1 }} className="btn primary big" disabled={busy === 'ride' || (church.published && !ride)} onClick={() => void setRide(true)}>{ride ? 'Request a ride again' : 'I need a ride'}</motion.button>}
       </div>
       <hr style={{ border: 0, borderTop: '2px dashed var(--line)', opacity: 0.25, width: '100%' }} />
       {driver ? (
@@ -76,14 +80,14 @@ function ChurchCard({ church, zones, reload }: { church: PortalChurch; zones: Zo
           {driver.pending && <div className="banner warn">Confirm how many seats you have so riders can be matched to you. <button className="btn small" onClick={() => setOffering(true)}>Set my seats</button></div>}
           {driver.passengers && (driver.passengers.length ? <>
             <div className="eyebrow">Your riders, in pickup order</div>
-            {driver.passengers.map(rider => <div key={rider.stop} className="rider" style={{ cursor: 'default' }}><span className="stop">{rider.stop}</span><div className="grow"><strong>{rider.name}</strong><div className="small muted">{rider.zone}{rider.phone ? ` · ${rider.phone}` : ''}</div>{rider.preferences && <div className="small">“{rider.preferences}”</div>}</div></div>)}
+            {driver.passengers.map((rider, i) => <motion.div initial={{ opacity: 0, x: -14 }} animate={{ opacity: 1, x: 0 }} transition={{ ...spring, delay: i * 0.08 }} key={rider.stop} className="rider" style={{ cursor: 'default' }}><span className="stop">{rider.stop}</span><div className="grow"><strong>{rider.name}</strong><div className="small muted">{rider.zone}{rider.phone ? ` · ${rider.phone}` : ''}</div>{rider.preferences && <div className="small">“{rider.preferences}”</div>}</div></motion.div>)}
             {driver.route.length > 1 && <RouteMap zones={zones} cars={[{ id: 'me', name: 'You', route: driver.route }]} height={240} />}
           </> : driver.available ? <p className="small">No riders needed your seats this week. Thank you for offering!</p> : null)}
           <button className="btn ghost small" style={{ justifySelf: 'start' }} onClick={() => setOffering(true)}>Change seats</button>
         </div>
       ) : <div className="row between"><span className="small muted">Have a car? Offer seats on the Sundays you are free.</span><button className="btn small" onClick={() => setOffering(true)}>I can drive</button></div>}
       {offering && <SeatsModal church={church} onClose={() => setOffering(false)} reload={reload} />}
-    </article>
+    </motion.article>
   );
 }
 

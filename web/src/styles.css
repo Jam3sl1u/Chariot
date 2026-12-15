@@ -203,3 +203,40 @@ tbody tr:hover { background: color-mix(in srgb, var(--sun) 12%, transparent); }
   .topbar, .side, .noprint, .demo, .toasts { display: none !important; }
   .admin { display: block; } .card { box-shadow: none; break-inside: avoid; } body { background: #fff; }
 }
+
+/* ---- Motion (the `motion` package): shared nav highlight and animated pieces ---- */
+/* The active nav item is a separate element that slides between links (motion layoutId). */
+.nav a.on, .side a.on { background: transparent; color: inherit; border-color: transparent; }
+.nav a.on { color: var(--bg); }
+.side a.on { color: #0b1f4b; padding: 8px 12px; }
+.hl { position: absolute; inset: 0; border-radius: inherit; z-index: 0; }
+.nav .hl { background: var(--ink); }
+.side .hl { background: var(--sun); border: 2px solid var(--line); border-radius: 12px; }
+.toast { animation: none; }
+.rider { touch-action: none; }
+.car .seats i { display: inline-block; }
+
+/* ---- Route map (Leaflet) and drag and drop (dnd-kit) ---- */
+.rider { cursor: grab; touch-action: none; transition: box-shadow 0.15s, opacity 0.15s; }
+.rider:hover { box-shadow: 0 6px 16px -8px rgb(11 31 75 / 0.4); }
+.rider.ghost { opacity: 0.35; }
+.rider.lifted { transform: rotate(-2.5deg) scale(1.04); box-shadow: 0 22px 40px -14px rgb(11 31 75 / 0.55); cursor: grabbing; border-color: var(--sky); }
+.droppable { transition: outline-color 0.15s, background 0.15s; outline: 2px dashed transparent; outline-offset: 3px; }
+.droppable.car, .droppable.card { outline-color: color-mix(in srgb, var(--sky) 35%, transparent); }
+.droppable.over { outline: 2px solid var(--sky); background: color-mix(in srgb, var(--sky) 8%, var(--paper)); }
+.car.over { outline-style: solid; }
+.map.leaflet-frame { overflow: hidden; padding: 0; isolation: isolate; }
+.map.empty { padding: 30px; text-align: center; color: var(--muted); }
+.leaflet-container { font-family: var(--body); background: var(--soft); }
+.leaflet-tooltip { font-weight: 700; border-radius: 8px; }
+.route-dash { stroke-dasharray: 1 12; animation: dash 1.2s linear infinite; }
+@keyframes dash { to { stroke-dashoffset: -26; } }
+.pin-wait b { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--sun); color: #0b1f4b; border: 2px solid #0b1f4b; font: 800 12px var(--body); box-shadow: 0 0 0 0 rgb(255 199 44 / 0.7); animation: pulse 2s infinite; }
+@keyframes pulse { 70% { box-shadow: 0 0 0 12px rgb(255 199 44 / 0); } 100% { box-shadow: 0 0 0 0 rgb(255 199 44 / 0); } }
+.car-dot i { display: block; width: 22px; height: 22px; border-radius: 50%; border: 3px solid #0b1f4b; box-shadow: 0 3px 8px rgb(0 0 0 / 0.35); }
+@media (prefers-reduced-motion: reduce) { .route-dash, .pin-wait b { animation: none; } }
+/* Light tiles, quieted to sit under the brand colors; inverted into a night map in dark mode. */
+.leaflet-tile-pane { filter: saturate(0.35) contrast(0.95) brightness(1.03); }
+@media (prefers-color-scheme: dark) { .leaflet-tile-pane { filter: invert(1) hue-rotate(200deg) saturate(0.5) brightness(0.85) contrast(0.9); } }
+
+.rider.lifted { box-shadow: 8px 10px 0 var(--line); border-color: var(--line); }

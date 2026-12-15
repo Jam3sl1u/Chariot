@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { api, hooks, type SessionInfo } from './api';
+import { Page } from './fx';
 import { Logo } from './art';
 import { Link, Modal, go, message, usePath, useToast } from './ui';
 import { CodePage, JoinPage, LoginPage } from './auth';
@@ -47,7 +49,7 @@ export function App() {
   const state: AppState = { session, refresh, accept: next => { setNotice(''); accept(next); }, signOut };
   const user = session.user;
   let screen;
-  if (!user) screen = path === '/join' ? <JoinPage /> : path === '/code' ? <CodePage /> : <LoginPage notice={notice} />;
+  if (!user) screen = <AnimatePresence mode="wait"><motion.div key={path} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>{path === '/join' ? <JoinPage /> : path === '/code' ? <CodePage /> : <LoginPage notice={notice} />}</motion.div></AnimatePresence>;
   else {
     const home = isAdmin(session) ? '/admin' : '/portal';
     if (path === '/' || path === '/login' || path === '/join' || path === '/code' || (path.startsWith('/admin') && !isAdmin(session))) { queueMicrotask(() => go(home, true)); screen = null; }
@@ -65,7 +67,9 @@ export function App() {
           <span className="small muted">{user.name}</span>
           <button className="btn small" onClick={() => void signOut()}>Sign out</button>
         </div></header>
-        {path.startsWith('/admin') ? <AdminArea path={path} /> : path === '/portal/profile' ? <PortalProfile /> : path === '/portal/history' ? <PortalHistory /> : <PortalHome />}
+        <AnimatePresence mode="wait" initial={false}>
+          <Page key={path.startsWith('/admin') ? 'admin' : path}>{path.startsWith('/admin') ? <AdminArea path={path} /> : path === '/portal/profile' ? <PortalProfile /> : path === '/portal/history' ? <PortalHistory /> : <PortalHome />}</Page>
+        </AnimatePresence>
       </>
     );
   }
@@ -95,7 +99,7 @@ function DemoInbox() {
   return (
     <div className="demo noprint">
       {open && <div className="card panel stack tight"><h3>Demo inbox</h3><p className="small muted">In the real app these arrive as Discord DMs.</p>{messages.length ? messages.map((item, i) => <div key={i} className="card flat" style={{ padding: 10 }}><div className="small muted">To {item.to}</div><div className="small">{item.content}</div></div>) : <p className="small">Nothing sent yet.</p>}</div>}
-      <button className="btn sun right" style={{ display: 'flex' }} onClick={() => setOpen(!open)}>{open ? 'Close inbox' : '✉ Demo inbox'}</button>
+      <motion.button whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.94 }} className="btn sun right" style={{ display: 'flex' }} onClick={() => setOpen(!open)}>{open ? 'Close inbox' : '✉ Demo inbox'}</motion.button>
     </div>
   );
 }

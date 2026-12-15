@@ -1,8 +1,11 @@
-import { useMemo, useState, type DragEvent, type ReactElement } from 'react';
+import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { DndContext, DragOverlay, KeyboardSensor, PointerSensor, TouchSensor, pointerWithin, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
+import { AnimatePresence, LayoutGroup, motion } from 'motion/react';
 import { api, type Week, type WeekDriver, type WeekMember } from './api';
-import { RouteMap } from './art';
+import { CountUp, Seat, rise, spring } from './fx';
+import { RouteMap } from './map';
 import { useApp } from './app';
-import { Avatar, Link, Loading, Toggle, colorAt, downloadCsv, go, prettyDate, useAction, useLoad, useToast } from './ui';
+import { Avatar, HighlightGroup, Link, Loading, Toggle, colorAt, downloadCsv, go, prettyDate, useAction, useLoad, useToast } from './ui';
 import { PeoplePage } from './admin-people';
 import { AccessPage, AutomationsPage, DataPage, HistoryPage, ServicesPage, SettingsPage, ZonesPage } from './admin-config';
 
@@ -25,6 +28,7 @@ export function AdminArea({ path }: { path: string }) {
   return (
     <div className="page admin">
       <aside className="side noprint" aria-label="Admin">
+        <HighlightGroup name="side">
         <Link to="/admin" on={path === '/admin'}>◎ All churches</Link>
         {church && <>
           <div className="label">{churches.length > 1 ? <select className="input" style={{ padding: '4px 8px', textTransform: 'none', letterSpacing: 0 }} aria-label="Church" value={churchId} onChange={event => go(`/admin/c/${event.target.value}${sub ? `/${sub}` : ''}`)}>{churches.map(entry => <option key={entry.churchId} value={entry.churchId}>{entry.churchName}</option>)}</select> : church.churchName}</div>
@@ -41,6 +45,7 @@ export function AdminArea({ path }: { path: string }) {
           <Link to="/admin/data" on={scope === 'data'}>▦ Sheet data</Link>
           <Link to="/admin/services" on={scope === 'services'}>🔌 Services</Link>
         </>}
+        </HighlightGroup>
       </aside>
       <main className="stack" style={{ gap: 22, minWidth: 0 }}>{screen}</main>
     </div>
@@ -59,15 +64,15 @@ function Overview() {
             const short = church.riders - church.seats;
             const [tone, label] = church.published ? ['ok', 'Published'] : church.unseated ? ['bad', `${church.unseated} not seated`] : church.planned ? ['info', 'Matched'] : short > 0 ? ['warn', `${short} seat${short === 1 ? '' : 's'} short`] : ['quiet', 'Collecting requests'];
             return (
-              <Link key={church.churchId} to={`/admin/c/${church.churchId}`} className={`card click stack ${['tint-sun', 'tint-lilac', 'tint-mint', 'tint-sky'][i % 4]}`}>
+              <motion.div key={church.churchId} variants={rise} initial="hidden" animate="show" transition={{ ...spring, delay: i * 0.07 }}><Link to={`/admin/c/${church.churchId}`} className={`card click stack ${['tint-sun', 'tint-lilac', 'tint-mint', 'tint-sky'][i % 4]}`}>
                 <div className="row between"><h2>{church.churchName}</h2><span className={`pill ${tone}`}>{label}</span></div>
                 <p className="muted">{church.week ? prettyDate(church.week) : 'Timezone needs fixing in Settings'}</p>
                 <div className="grid stats">
-                  <div className="stat"><b className="num">{church.riders}</b><span>Riders</span></div>
-                  <div className="stat"><b className="num">{church.drivers}</b><span>Drivers</span></div>
-                  <div className="stat"><b className="num">{church.seats}</b><span>Seats</span></div>
+                  <div className="stat"><CountUp className="num" value={church.riders} /><span>Riders</span></div>
+                  <div className="stat"><CountUp className="num" value={church.drivers} /><span>Drivers</span></div>
+                  <div className="stat"><CountUp className="num" value={church.seats} /><span>Seats</span></div>
                 </div>
-              </Link>
+              </Link></motion.div>
             );
           })}
         </div>
@@ -85,7 +90,7 @@ function WeekPage({ churchId }: { churchId: string }) {
 function WeekBoard({ week, reload }: { week: Week; reload: () => Promise<void> }) {
   const { busy, run } = useAction(); const toast = useToast(); const { session } = useApp();
   const canNotify = session.config.canNotify;
-  const [over, setOver] = useState(''); const [focus, setFocus] = useState(''); const [adding, setAdding] = useState('');
+  const [focus, setFocus] = useState(''); const [adding, setAdding] = useState('');
   const base = `/admin/church/${week.church.churchId}`;
   const act = (key: string, path: string, body: unknown, done?: string | ((result: any) => string)) => run(key, async () => { const result = await api(`${base}${path}`, body); await reload(); if (typeof done === 'function') toast(done(result)); }, typeof done === 'string' ? done : undefined);
 
@@ -110,23 +115,19 @@ function WeekBoard({ week, reload }: { week: Week; reload: () => Promise<void> }
     : model.open.length ? ['info', 'Requests are coming in. Run matching when you are ready.'] : ['info', 'No ride requests yet this week.'];
 
   const move = (memberId: string, driverId: string) => act('move', '/assign/move', { memberId, driverId });
-  const drop = (driverId: string) => (event: DragEvent) => { event.preventDefault(); setOver(''); const memberId = event.dataTransfer.getData('text/plain'); if (memberId) void move(memberId, driverId); };
-  const dragOver = (key: string) => (event: DragEvent) => { event.preventDefault(); if (over !== key) setOver(key); };
-  const Rider = ({ memberId, stop, reason }: { memberId: string; stop?: number; reason?: string }) => {
-    const member = members.get(memberId);
-    return (
-      <div className="rider" draggable onDragStart={event => { event.dataTransfer.setData('text/plain', memberId); event.dataTransfer.effectAllowed = 'move'; }}>
-        {stop ? <span className="stop">{stop}</span> : <Avatar name={member?.name || '?'} />}
-        <div className="grow"><strong>{member?.name || 'Unfinished sign-up'}</strong>{model.sourceOf.get(memberId) === 'web' && <span className="pill quiet" style={{ marginLeft: 6 }}>web</span>}<div className="small muted">{member?.zone || 'No pickup location'}{reason ? ` · ${reason}` : ''}</div></div>
-        <select aria-label={`Move ${member?.name ?? 'rider'}`} value="" disabled={busy === 'move'} onChange={event => { if (event.target.value) void (event.target.value === 'cancel' ? act('move', '/request', { memberId, wanted: false }, 'Request cancelled.') : move(memberId, event.target.value === 'none' ? '' : event.target.value)); }}>
-          <option value="">Move…</option>
-          {cars.map(car => <option key={car.driver.driverId} value={car.driver.driverId}>{car.driver.name || 'Driver'}</option>)}
-          {stop ? <option value="none">Take out of car</option> : null}
-          <option value="cancel">Cancel request</option>
-        </select>
-      </div>
-    );
+  const cancel = (memberId: string) => act('move', '/request', { memberId, wanted: false }, 'Request cancelled.');
+  const [dragging, setDragging] = useState('');
+  // dnd-kit: a small drag distance before pickup so taps and the Move menu still work; arrow keys move riders too.
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }), useSensor(TouchSensor, { activationConstraint: { delay: 120, tolerance: 6 } }), useSensor(KeyboardSensor));
+  const onDragEnd = (event: DragEndEvent) => {
+    setDragging('');
+    const memberId = String(event.active.id); const target = event.over?.id;
+    if (target === undefined) return;
+    const from = week.assignments.find(row => row.memberId === memberId && row.status === 'ASSIGNED')?.driverId ?? '';
+    const to = target === 'waiting' ? '' : String(target);
+    if (from !== to) void move(memberId, to);
   };
+  const riderProps = { members, cars, busy, sourceOf: model.sourceOf, move, cancel };
   const manifest = () => downloadCsv(`chariot-${week.church.churchId}-${week.week}.csv`, [
     ['Week', 'Church', 'Status', 'Driver', 'Seats', 'Stop', 'Rider', 'Phone', 'Pickup', 'Preferences', 'Reason'],
     ...cars.flatMap(car => car.riders.map(row => { const member = members.get(row.memberId); return [week.week, week.church.churchName, 'ASSIGNED', car.driver.name, car.driver.seats, row.stop, member?.name ?? '', member?.phone ?? '', member?.zone ?? '', member?.preferences ?? '', '']; })),
@@ -143,13 +144,13 @@ function WeekBoard({ week, reload }: { week: Week; reload: () => Promise<void> }
           <button className="btn" onClick={() => window.print()}>Print</button>
         </div>
       </header>
-      <div className={`banner ${status[0]}`} role="status">{status[1]}</div>
+      <div role="status"><AnimatePresence mode="wait" initial={false}><motion.div key={status[1]} className={`banner ${status[0]}`} initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 6 }} transition={{ duration: 0.2 }}>{status[1]}</motion.div></AnimatePresence></div>
       <div className="grid stats">
-        <div className="stat"><b className="num">{model.open.length}</b><span>Riders</span></div>
-        <div className="stat"><b className="num">{cars.length}</b><span>Cars</span></div>
-        <div className="stat"><b className="num">{model.seats}</b><span>Seats</span></div>
-        <div className="stat"><b className="num">{model.seated}</b><span>Seated</span></div>
-        <div className="stat" style={waiting.length && model.planned ? { background: 'var(--coral)', color: '#0b1f4b' } : undefined}><b className="num">{waiting.length}</b><span style={waiting.length && model.planned ? { color: '#0b1f4b' } : undefined}>Waiting</span></div>
+        <div className="stat"><CountUp className="num" value={model.open.length} /><span>Riders</span></div>
+        <div className="stat"><CountUp className="num" value={cars.length} /><span>Cars</span></div>
+        <div className="stat"><CountUp className="num" value={model.seats} /><span>Seats</span></div>
+        <div className="stat"><CountUp className="num" value={model.seated} /><span>Seated</span></div>
+        <div className="stat" style={waiting.length && model.planned ? { background: 'var(--coral)', color: '#0b1f4b' } : undefined}><CountUp className="num" value={waiting.length} /><span style={waiting.length && model.planned ? { color: '#0b1f4b' } : undefined}>Waiting</span></div>
       </div>
       <div className="card flat row noprint">
         <button className="btn primary" disabled={!!busy || week.published || !week.timezoneValid} onClick={() => void act('run', '/assign/run', {}, 'Matching done.')}>{busy === 'run' ? 'Matching…' : model.planned ? 'Match new riders' : 'Run matching'}</button>
@@ -164,22 +165,24 @@ function WeekBoard({ week, reload }: { week: Week; reload: () => Promise<void> }
         <button className="btn small" disabled={!!busy || !week.discord.connected} onClick={() => void act('discord', '/discord', { action: 'sync' }, 'Reactions synced.')}>Sync reactions</button>
       </div>
 
+      <LayoutGroup>
+      <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={event => setDragging(String(event.active.id))} onDragCancel={() => setDragging('')} onDragEnd={onDragEnd}>
       <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', alignItems: 'start' }}>
         <section className="stack">
           <RouteMap zones={week.zones} focus={focus} waiting={model.waitingByZone} cars={cars.filter(car => car.riders.length).map(car => ({ id: car.driver.driverId, name: car.driver.name, color: car.color, route: [car.driver.homeZone, ...car.riders.map(row => members.get(row.memberId)?.zone ?? '')].filter(Boolean) }))} />
-          <div className={`card flat stack tight${over === 'none' ? ' car over' : ''}`} onDragOver={dragOver('none')} onDragLeave={() => setOver('')} onDrop={drop('')}>
+          <Zone id="waiting" className="card flat stack tight">
             <div className="row between"><h3>Waiting for a seat</h3><span className="pill">{waiting.length}</span></div>
-            {waiting.map(entry => <Rider key={entry.memberId} memberId={entry.memberId} reason={entry.reason} />)}
+            {waiting.map(entry => <Rider key={entry.memberId} {...riderProps} memberId={entry.memberId} reason={entry.reason} />)}
             {!waiting.length && <div className="drop">{model.open.length ? 'Everyone has a seat.' : 'Nobody has asked for a ride yet.'}</div>}
             <div className="row noprint">
               <select className="input grow" aria-label="Add a ride request for a member" value={adding} onChange={event => setAdding(event.target.value)}><option value="">Add a rider by hand…</option>{withoutRequest.map(member => <option key={member.memberId} value={member.memberId}>{member.name} — {member.zone}</option>)}</select>
               <button className="btn small" disabled={!adding || !!busy} onClick={() => void act('add', '/request', { memberId: adding, wanted: true }, 'Ride request added.').then(() => setAdding(''))}>Add</button>
             </div>
-          </div>
+          </Zone>
         </section>
         <section className="stack">
-          <div className="row between"><h2>Cars</h2><span className="small muted">Drag riders between cars</span></div>
-          {cars.map(car => <Car key={car.driver.driverId} driver={car.driver} color={car.color} riders={car.riders} members={members} over={over === car.driver.driverId} onFocus={setFocus} onDragOver={dragOver(car.driver.driverId)} onDragLeave={() => setOver('')} onDrop={drop(car.driver.driverId)} Rider={Rider} />)}
+          <div className="row between"><h2>Cars</h2><span className="small muted">Drag riders, or focus one and use arrow keys</span></div>
+          {cars.map(car => <Car key={car.driver.driverId} driver={car.driver} color={car.color} riders={car.riders} members={members} onFocus={setFocus} riderProps={riderProps} />)}
           {!cars.length && <div className="card flat">No drivers have said yes for this Sunday. Switch one on below, or ask drivers on Discord.</div>}
           <div className="card flat stack tight noprint">
             <h3>Drivers</h3>
@@ -194,29 +197,67 @@ function WeekBoard({ week, reload }: { week: Week; reload: () => Promise<void> }
           </div>
         </section>
       </div>
+      <DragOverlay dropAnimation={{ duration: 220, easing: 'cubic-bezier(.2,1.4,.4,1)' }}>{dragging ? <RiderFace member={members.get(dragging)} lifted /> : null}</DragOverlay>
+      </DndContext>
+      </LayoutGroup>
     </>
   );
 }
 
-function Car({ driver, color, riders, members, over, onFocus, Rider, ...dropProps }: {
-  driver: WeekDriver; color: string; riders: Week['assignments']; members: Map<string, WeekMember>; over: boolean; onFocus: (id: string) => void;
-  Rider: (props: { memberId: string; stop?: number }) => ReactElement; onDragOver: (event: DragEvent) => void; onDragLeave: () => void; onDrop: (event: DragEvent) => void;
+type RiderProps = { members: Map<string, WeekMember>; cars: { driver: WeekDriver }[]; busy: string; sourceOf: Map<string, string>; move: (memberId: string, driverId: string) => unknown; cancel: (memberId: string) => unknown };
+function RiderFace({ member, stop, lifted }: { member?: WeekMember; stop?: number; lifted?: boolean }) {
+  return (
+    <div className={`rider${lifted ? ' lifted' : ''}`}>
+      {stop ? <span className="stop">{stop}</span> : <Avatar name={member?.name || '?'} />}
+      <div className="grow"><strong>{member?.name || 'Unfinished sign-up'}</strong><div className="small muted">{member?.zone || 'No pickup location'}</div></div>
+    </div>
+  );
+}
+/** A rider card you can pick up (dnd-kit useDraggable). The Move menu stays for anyone who prefers it. */
+function Rider({ memberId, stop, reason, members, cars, busy, sourceOf, move, cancel }: RiderProps & { memberId: string; stop?: number; reason?: string }) {
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: memberId });
+  const member = members.get(memberId);
+  return (
+    <motion.div layoutId={`rider-${memberId}`} transition={spring}>
+    <div ref={setNodeRef} {...listeners} {...attributes} className={`rider${isDragging ? ' ghost' : ''}`}>
+      {stop ? <span className="stop">{stop}</span> : <Avatar name={member?.name || '?'} />}
+      <div className="grow"><strong>{member?.name || 'Unfinished sign-up'}</strong>{sourceOf.get(memberId) === 'web' && <span className="pill quiet" style={{ marginLeft: 6 }}>web</span>}<div className="small muted">{member?.zone || 'No pickup location'}{reason ? ` · ${reason}` : ''}</div></div>
+      <select aria-label={`Move ${member?.name ?? 'rider'}`} value="" disabled={busy === 'move'} onPointerDown={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()} onChange={event => { if (event.target.value) void (event.target.value === 'cancel' ? cancel(memberId) : move(memberId, event.target.value === 'none' ? '' : event.target.value)); }}>
+        <option value="">Move…</option>
+        {cars.map(car => <option key={car.driver.driverId} value={car.driver.driverId}>{car.driver.name || 'Driver'}</option>)}
+        {stop ? <option value="none">Take out of car</option> : null}
+        <option value="cancel">Cancel request</option>
+      </select>
+    </div>
+    </motion.div>
+  );
+}
+/** A place riders can be dropped (dnd-kit useDroppable). */
+function Zone({ id, className, children, style }: { id: string; className: string; children: ReactNode; style?: CSSProperties }) {
+  const { setNodeRef, isOver, active } = useDroppable({ id });
+  return <div ref={setNodeRef} style={style} className={`${className}${active ? ' droppable' : ''}${isOver ? ' over' : ''}`}>{children}</div>;
+}
+
+function Car({ driver, color, riders, members, onFocus, riderProps }: {
+  driver: WeekDriver; color: string; riders: Week['assignments']; members: Map<string, WeekMember>; onFocus: (id: string) => void; riderProps: RiderProps;
 }) {
   const used = riders.length; const size = Math.max(driver.seats, used);
   return (
-    <div className={`car${over ? ' over' : ''}`} {...dropProps} onMouseEnter={() => onFocus(driver.driverId)} onMouseLeave={() => onFocus('')}>
+    <motion.div layout transition={spring} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} onMouseEnter={() => onFocus(driver.driverId)} onMouseLeave={() => onFocus('')}>
+    <Zone id={driver.driverId} className="car">
       <header style={{ background: color, color: '#0b1f4b' }}>
         <strong className="grow">{driver.name || 'Driver'}</strong>
         <span className="small" style={{ fontWeight: 700 }}>{driver.homeZone}</span>
-        <span className="seats" role="img" aria-label={`${used} of ${driver.seats} seats used`}>{Array.from({ length: size }, (_, i) => <i key={i} className={i < used ? (i >= driver.seats ? 'over' : 'full') : ''} />)}</span>
+        <span className="seats" role="img" aria-label={`${used} of ${driver.seats} seats used`}>{Array.from({ length: size }, (_, i) => <Seat key={i} index={i} state={i < used ? (i >= driver.seats ? 'over' : 'full') : ''} />)}</span>
       </header>
       <div className="body">
-        {riders.map(row => <Rider key={row.memberId} memberId={row.memberId} stop={row.stop} />)}
+        {riders.map(row => <Rider key={row.memberId} {...riderProps} memberId={row.memberId} stop={row.stop} />)}
         {!riders.length && <div className="drop">Drop a rider here</div>}
         {used > driver.seats && <div className="small" style={{ color: 'var(--bad)', fontWeight: 700 }}>Over capacity by {used - driver.seats}.</div>}
         {driver.pending && <div className="small muted">Seats are a guess until this driver confirms; matching skips them.</div>}
         {riders.some(row => !members.get(row.memberId)) && <div className="small muted">A rider here is missing from Members.</div>}
       </div>
-    </div>
+    </Zone>
+    </motion.div>
   );
 }

@@ -1,5 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { api, type SessionInfo } from './api';
+import { spring } from './fx';
 import { Logo, Scene } from './art';
 import { useApp } from './app';
 import { Field, Link, go, message } from './ui';
@@ -12,10 +14,10 @@ function Frame({ headline, children }: { headline: string; children: ReactNode }
     <main className="auth">
       <section className="art">
         <div className="brand"><Logo size={40} />Chariot</div>
-        <h1>{headline}</h1>
+        <h1 aria-label={headline}>{headline.split(' ').map((word, i) => <motion.span key={`${headline}-${i}`} aria-hidden="true" style={{ display: 'inline-block', marginRight: '0.24em' }} initial={{ opacity: 0, y: 40, rotate: 6 }} animate={{ opacity: 1, y: 0, rotate: 0 }} transition={{ ...spring, delay: 0.1 + i * 0.08 }}>{word}</motion.span>)}</h1>
         <Scene />
       </section>
-      <section className="form"><div className="stack">{children}</div></section>
+      <section className="form"><motion.div className="stack" initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} transition={{ ...spring, delay: 0.15 }}>{children}</motion.div></section>
     </main>
   );
 }
@@ -53,10 +55,11 @@ export function LoginPage({ notice }: { notice: string }) {
 export function JoinPage() {
   const { session, accept } = useApp();
   const [step, setStep] = useState(0);
+  const [direction, setDirection] = useState(1);
   const [values, setValues] = useState({ name: '', phone: '', password: '', churchId: session.churches.length === 1 ? session.churches[0].churchId : '', zone: '', preferences: '', isDriver: false, seats: '4' });
   const set = (patch: Partial<typeof values>) => setValues(current => ({ ...current, ...patch }));
   const form = useSubmit(async () => {
-    if (step < 2) { setStep(step + 1); return; }
+    if (step < 2) { setDirection(1); setStep(step + 1); return; }
     const result = await api('/auth/signup', values);
     if (result.needsCode) { handoff = { phone: values.phone, password: values.password, sent: result.sent }; go('/code'); }
     else accept(result);
@@ -64,8 +67,9 @@ export function JoinPage() {
   return (
     <Frame headline="Save your seat for Sunday.">
       <div><p className="eyebrow">Step {step + 1} of 3</p><h2>{['About you', 'Your church and pickup', 'Riding or driving?'][step]}</h2></div>
-      <div className="steps" aria-hidden="true">{[0, 1, 2].map(i => <i key={i} className={i <= step ? 'on' : ''} />)}</div>
+      <div className="steps" aria-hidden="true">{[0, 1, 2].map(i => <i key={i} style={{ position: 'relative', overflow: 'hidden' }}><motion.b style={{ position: 'absolute', inset: 0, background: 'var(--sun)', transformOrigin: 'left' }} initial={false} animate={{ scaleX: i <= step ? 1 : 0 }} transition={spring} /></i>)}</div>
       <form className="stack" onSubmit={form.submit}>
+        <AnimatePresence mode="wait" custom={direction} initial={false}><motion.div key={step} className="stack" custom={direction} variants={{ enter: (d: number) => ({ x: 60 * d, opacity: 0 }), center: { x: 0, opacity: 1 }, leave: (d: number) => ({ x: -60 * d, opacity: 0 }) }} initial="enter" animate="center" exit="leave" transition={spring}>
         {step === 0 && <>
           <Field label="Full name"><input className="input" autoComplete="name" required maxLength={100} value={values.name} onChange={event => set({ name: event.target.value })} /></Field>
           <Field label="Phone number" hint="You will sign in with this."><input className="input" type="tel" autoComplete="tel" inputMode="tel" required value={values.phone} onChange={event => set({ phone: event.target.value })} /></Field>
@@ -81,11 +85,12 @@ export function JoinPage() {
             <button type="button" className="choice" aria-pressed={!values.isDriver} onClick={() => set({ isDriver: false })}><strong>I need rides</strong><span className="small">Ask for a ride each week you need one.</span></button>
             <button type="button" className="choice" aria-pressed={values.isDriver} onClick={() => set({ isDriver: true })}><strong>I can drive</strong><span className="small">Offer seats on the Sundays you are free.</span></button>
           </div>
-          {values.isDriver && <Field label="Seats you can offer" hint="Not counting you. You choose each week whether you are driving."><input className="input" type="number" min={1} max={20} required value={values.seats} onChange={event => set({ seats: event.target.value })} /></Field>}
+          <AnimatePresence>{values.isDriver && <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} style={{ overflow: 'hidden' }}><Field label="Seats you can offer" hint="Not counting you. You choose each week whether you are driving."><input className="input" type="number" min={1} max={20} required value={values.seats} onChange={event => set({ seats: event.target.value })} /></Field></motion.div>}</AnimatePresence>
         </>}
+        </motion.div></AnimatePresence>
         {form.error && <div className="banner bad" role="alert">{form.error}</div>}
         <div className="row">
-          {step > 0 && <button type="button" className="btn" onClick={() => { form.setError(''); setStep(step - 1); }}>Back</button>}
+          {step > 0 && <button type="button" className="btn" onClick={() => { form.setError(''); setDirection(-1); setStep(step - 1); }}>Back</button>}
           <button className="btn primary big grow" disabled={form.busy}>{step < 2 ? 'Continue' : form.busy ? 'Creating…' : 'Create my account'}</button>
         </div>
       </form>

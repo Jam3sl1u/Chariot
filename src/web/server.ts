@@ -6,9 +6,11 @@ import { WebApp, type WebOptions } from './api.js';
 const COOKIE = 'chariot_session';
 const MAX_BODY = 100_000;
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json' };
+/** The route map's background tiles (web/src/map.tsx). The one outside host pages may load anything from. */
+const MAP_TILES = 'https://tile.openstreetmap.org';
 const HEADERS = {
   'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin',
-  'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+  'Content-Security-Policy': `default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: ${MAP_TILES}; font-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`,
 };
 export interface ServerOptions extends WebOptions {
   /** Folder holding the built frontend (`npm run web:build`). */

@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { ApiError } from './api';
+import { spring } from './fx';
 
 // ---- Tiny router: the app has few enough pages that the History API is all it needs. ----
 const listeners = new Set<() => void>();
@@ -14,8 +16,16 @@ export function usePath() {
   return path;
 }
 export function Link({ to, className, children, on }: { to: string; className?: string; children: ReactNode; on?: boolean }) {
-  return <a href={to} className={`${className ?? ''}${on ? ' on' : ''}`} aria-current={on ? 'page' : undefined} onClick={event => { if (event.metaKey || event.ctrlKey || event.shiftKey) return; event.preventDefault(); go(to); }}>{children}</a>;
+  return <a href={to} className={`${className ?? ''}${on ? ' on' : ''}`} style={{ position: 'relative' }} aria-current={on ? 'page' : undefined} onClick={event => { if (event.metaKey || event.ctrlKey || event.shiftKey) return; event.preventDefault(); go(to); }}>{on && !className && <Highlight />}<span style={{ position: 'relative' }}>{children}</span></a>;
 }
+
+/**
+ * Links in the same bar share one highlight, which slides between them. Each bar names its group, so the
+ * top bar's "Admin" and the admin sidebar can both be highlighted without fighting over one element.
+ */
+const HighlightGroupContext = createContext('top');
+export const HighlightGroup = ({ name, children }: { name: string; children: ReactNode }) => <HighlightGroupContext.Provider value={name}>{children}</HighlightGroupContext.Provider>;
+function Highlight() { return <motion.span layoutId={`hl-${useContext(HighlightGroupContext)}`} className="hl" transition={spring} />; }
 
 // ---- Toasts ----
 type Toast = { id: number; text: string; bad?: boolean };
@@ -28,7 +38,7 @@ export function Toasts({ children }: { children: ReactNode }) {
     setItems(list => [...list.slice(-2), { id, text, bad }]);
     setTimeout(() => setItems(list => list.filter(item => item.id !== id)), bad ? 7000 : 3500);
   }, []);
-  return <ToastContext.Provider value={push}>{children}<div className="toasts" role="status" aria-live="polite">{items.map(item => <div key={item.id} className={`toast${item.bad ? ' bad' : ''}`}>{item.text}</div>)}</div></ToastContext.Provider>;
+  return <ToastContext.Provider value={push}>{children}<div className="toasts" role="status" aria-live="polite"><AnimatePresence>{items.map(item => <motion.div layout key={item.id} className={`toast${item.bad ? ' bad' : ''}`} initial={{ opacity: 0, y: 24, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, x: 60, transition: { duration: 0.18 } }} transition={spring}>{item.text}</motion.div>)}</AnimatePresence></div></ToastContext.Provider>;
 }
 export const message = (error: unknown) => error instanceof ApiError || error instanceof Error ? error.message : 'Something went wrong.';
 
@@ -66,17 +76,17 @@ export function Field({ label, hint, children }: { label: string; hint?: ReactNo
   return <label className="field"><span>{label}</span>{children}{hint && <small>{hint}</small>}</label>;
 }
 export function Toggle({ on, onChange, label, disabled }: { on: boolean; onChange: (next: boolean) => void; label: string; disabled?: boolean }) {
-  return <button type="button" role="switch" aria-checked={on} aria-label={label} title={label} className="toggle" disabled={disabled} onClick={() => onChange(!on)} />;
+  return <motion.button whileTap={{ scale: 0.9 }} type="button" role="switch" aria-checked={on} aria-label={label} title={label} className="toggle" disabled={disabled} onClick={() => onChange(!on)} />;
 }
 export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   useEffect(() => { const close = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); }; window.addEventListener('keydown', close); return () => window.removeEventListener('keydown', close); }, [onClose]);
   return (
-    <div className="scrim" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
-      <div className="card modal stack" role="dialog" aria-modal="true" aria-label={title} style={wide ? { width: 'min(760px, 100%)' } : undefined}>
+    <motion.div className="scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
+      <motion.div initial={{ opacity: 0, y: 30, scale: 0.94 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={spring} className="card modal stack" role="dialog" aria-modal="true" aria-label={title} style={wide ? { width: 'min(760px, 100%)' } : undefined}>
         <div className="row between"><h2>{title}</h2><button className="btn ghost small" onClick={onClose} aria-label="Close">✕</button></div>
         {children}
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }
 // Car and avatar colors: the brand yellow and blues first, then two quieter hues so six cars stay tellable apart.

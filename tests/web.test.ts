@@ -284,7 +284,7 @@ test('the HTTP server sets security headers, an HttpOnly cookie, and rejects non
   const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   try {
     const page = await fetch(`${base}/portal`);
-    assert.equal(page.status, 503); assert.equal(page.headers.get('x-frame-options'), 'DENY'); assert.match(page.headers.get('content-security-policy')!, /default-src 'self'/);
+    assert.equal(page.status, 503); assert.equal(page.headers.get('x-frame-options'), 'DENY'); assert.match(page.headers.get('content-security-policy')!, /default-src 'self'/); assert.match(page.headers.get('content-security-policy')!, /img-src 'self' data: https:\/\/tile\.openstreetmap\.org;/);
     assert.equal((await fetch(`${base}/api/auth/login`, { method: 'POST', body: 'phone=1', headers: { 'content-type': 'application/x-www-form-urlencoded' } })).status, 415);
     assert.equal((await fetch(`${base}/api/auth/signup`, { method: 'POST', body: JSON.stringify(signup), headers: { 'content-type': 'application/json' } })).status, 403);
     const ok = await fetch(`${base}/api/auth/signup`, { method: 'POST', body: JSON.stringify(signup), headers: { 'content-type': 'application/json', 'x-chariot': '1' } });
