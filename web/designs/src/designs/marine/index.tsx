@@ -18,6 +18,7 @@ function Line({ children, as: Tag = 'p', from = 0, className }: { children: Reac
 /** A name in a sentence that is also the control for moving that person. */
 const Name = ({ board, person }: { board: BoardView; person: Person }) => <span className="name"><MoveMenu board={board} person={person} />{person.first}</span>;
 const Do = ({ action, children }: { action: Action; children: string }) => <button type="button" className={`do${action.main ? ' next' : ''}`} disabled={action.disabled} aria-label={action.label} onClick={action.run}>{children}</button>;
+const spot = (zone: string) => /not listed|no pickup/i.test(zone) ? ' with no pickup spot listed' : ` at ${zone}`;
 /** Commas and an "and", around elements instead of strings. */
 const series = (nodes: ReactNode[]) => nodes.flatMap((node, i) => [i === 0 ? '' : i === nodes.length - 1 ? ' and ' : ', ', node]);
 
@@ -42,8 +43,8 @@ function Board({ board }: { board: BoardView }) {
       <main className="sheet">
         <Line as="h1" key={status}>{/^\d/.test(status) ? `It’s ${sunday(board.week)}, and ${status}` : `It’s ${sunday(board.week)}. ${status}`}</Line>
         <div className="todo">{board.published ? <>Riders and drivers can see their cars. You can <Do action={actions.send}>{board.unsent ? `send ${count(board.unsent, 'result')}` : 'send results'}</Do> or <Do action={actions.publish}>reopen the week</Do>.</> : <>You can <Do action={actions.match}>{board.planned ? 'match new riders' : 'match everyone'}</Do>, <Do action={actions.publish}>publish</Do> or <Do action={actions.send}>{board.unsent ? `send ${count(board.unsent, 'result')}` : 'send results'}</Do>.</>} <MoreTools board={board} label="Drivers and more" /></div>
-        {board.waiting.length > 0 && <Line from={0.25} key={`w${board.waiting.length}`}>{series(board.waiting.map(person => <span key={person.id}><Name board={board} person={person} />{` at ${person.zone}`}</span>))}{` ${board.waiting.length === 1 ? 'is' : 'are'} waiting.`}</Line>}
-        {board.cars.map((car, i) => <Line key={`${car.id}${car.riders.map(person => person.id)}`} from={0.35 + i * 0.12}><strong>{car.name}</strong>{car.riders.length ? ` leaves ${car.home} and picks up ` : ` can leave from ${car.home || 'an unknown spot'}, with nobody to pick up yet`}{car.riders.length ? series(car.riders.map(person => <span key={person.id}><Name board={board} person={person} />{person.zone === car.home ? ' right there' : ` at ${person.zone}`}</span>)) : ''}{car.free ? `. ${count(car.free, 'seat')} still free.` : car.riders.length > car.seats ? `. That’s ${car.riders.length - car.seats} too many.` : '. The car is full.'}</Line>)}
+        {board.waiting.length > 0 && <Line from={0.25} key={`w${board.waiting.length}`}>{series(board.waiting.map(person => <span key={person.id}><Name board={board} person={person} />{spot(person.zone)}</span>))}{` ${board.waiting.length === 1 ? 'is' : 'are'} waiting.`}</Line>}
+        {board.cars.map((car, i) => <Line key={`${car.id}${car.riders.map(person => person.id)}`} from={0.35 + i * 0.12}><strong>{car.name}</strong>{car.riders.length ? ` leaves ${car.home} and picks up ` : ` can leave from ${car.home || 'an unknown spot'}, with nobody to pick up yet`}{car.riders.length ? series(car.riders.map(person => <span key={person.id}><Name board={board} person={person} />{person.zone === car.home ? ' right there' : spot(person.zone)}</span>)) : ''}{car.free ? `. ${count(car.free, 'seat')} still free.` : car.riders.length > car.seats ? `. That’s ${car.riders.length - car.seats} too many.` : '. The car is full.'}</Line>)}
         {!board.cars.length && <Line from={0.35}>Nobody has offered to drive yet.</Line>}
       </main></>
   );

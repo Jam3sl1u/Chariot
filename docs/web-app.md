@@ -17,6 +17,28 @@ thirty people, eight past weeks. It never reads the Sheet or talks to Discord. T
 four demo accounts, and the **Demo inbox** button shows the messages that would have gone out as
 Discord DMs, including sign-in codes.
 
+## Redesign explorations
+
+`web/designs` holds eight redesigns to choose from: Window, Pegs, Overhead, Marine layer and Key rack,
+plus three that combine them (Rose, Carpool lane and Suncatcher). Each has its own layout,
+interaction and rendering.
+
+```bash
+npm ci
+npm run web:designs
+```
+
+Open http://localhost:5180 for the gallery. It runs on its own in-memory demo data, so nothing is
+saved and nothing reaches the Sheet or Discord.
+
+- Each design covers three screens: sign-in, my ride and the Sunday board. People, settings, history,
+  profile, sign-up and reset codes are **not** redesigned; they exist only in the current app.
+- The current app in `web/src` is unchanged, and none of this is in `npm run web:build` or `npm start`.
+- Everything drawn in a scene can also be read, tabbed to and moved from a plain list or a **Move**
+  menu. Motion stops when the system asks for reduced motion.
+- Shared data, session and controls are in `web/designs/src/core`; each design is a folder in
+  `web/designs/src/designs` that supplies the three screens.
+
 ## Run it for real
 
 1. Run `npm run setup:sheets` once with the bot stopped. It adds the `Accounts` and `ZoneDistances`
