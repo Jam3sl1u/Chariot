@@ -1,0 +1,50 @@
+/* Behavioural defaults only. Each design sets --ink, --paper, --accent and --on-accent, then does its own thing. */
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; }
+.d { min-height: 100svh; color: var(--ink); background: var(--paper); font-family: var(--text); line-height: 1.45; position: relative; }
+.d h1, .d h2, .d h3, .d p, .d ul, .d ol { margin: 0; padding: 0; }
+.d ul, .d ol { list-style: none; }
+.d button, .d input, .d select { font: inherit; color: inherit; }
+.d button, .d select { cursor: pointer; }
+.d button { background: none; border: 0; padding: 0; text-align: inherit; }
+.d button:disabled, .d select:disabled { cursor: default; }
+.d :focus-visible, .switcher :focus-visible { outline: 3px solid var(--focus, var(--ink)); outline-offset: 3px; }
+.d a { color: inherit; }
+.stage { position: absolute; inset: 0; }
+.stage canvas { display: block; touch-action: pan-y; }
+.core-note { padding: 20vh 24px; text-align: center; font: 500 18px/1.5 system-ui; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.toast-slot { position: fixed; left: 50%; bottom: 72px; transform: translateX(-50%); z-index: 60; pointer-events: none; }
+.toast { background: var(--ink); color: var(--paper); padding: 12px 20px; border-radius: var(--round, 0); font-weight: 600; max-width: min(520px, 90vw); animation: toast .35s cubic-bezier(.2, 1.2, .4, 1); }
+.toast.bad { background: #a3122a; color: #fff; }
+@keyframes toast { from { transform: translateY(20px); opacity: 0; } }
+
+.tools { border: 0; padding: 0; width: min(480px, 100vw); max-width: none; height: 100dvh; max-height: none; margin: 0 0 0 auto; background: var(--sheet, var(--paper)); color: var(--sheet-ink, var(--ink)); }
+.tools::backdrop { background: color-mix(in srgb, var(--ink) 45%, transparent); }
+.tools[open] { animation: sheet .4s cubic-bezier(.2, .9, .2, 1); }
+@keyframes sheet { from { transform: translateX(60px); opacity: 0; } }
+.tools-body { padding: 28px; display: grid; gap: 16px; align-content: start; }
+.tools header { display: flex; justify-content: space-between; align-items: baseline; }
+.tools h2 { font-family: var(--display); font-size: 26px; line-height: 1.15; font-weight: 600; }
+.tools ul + h2, .tools select + h2 { margin-top: 20px; }
+.tools .close { text-decoration: underline; text-underline-offset: 4px; }
+.tools li { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 10px 0; }
+.tools li strong { display: block; }
+.tools [role=switch] { flex: none; width: 50px; height: 28px; border-radius: 20px; background: color-mix(in srgb, currentColor 28%, transparent); padding: 4px; transition: background .2s; }
+.tools [role=switch] i { display: block; width: 20px; height: 20px; border-radius: 50%; background: var(--sheet, var(--paper)); transition: translate .25s cubic-bezier(.3, 1.6, .5, 1); }
+.tools [role=switch][aria-checked=true] { background: var(--sheet-ink, var(--ink)); }
+.tools [role=switch][aria-checked=true] i { translate: 22px; }
+.tools select { width: 100%; padding: 12px; border: 1.5px solid currentColor; border-radius: var(--round, 0); background: transparent; }
+.tools option, .d option { color: #111; background: #fff; }
+.tools-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tools-acts .act { all: unset; box-sizing: border-box; cursor: pointer; padding: 12px 14px; border: 1.5px solid currentColor; border-radius: var(--round, 0); font-weight: 600; }
+.tools-acts .act:disabled { opacity: .42; cursor: default; }
+.tools-acts .act:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
+
+.switcher { position: fixed; left: 12px; bottom: 12px; z-index: 70; display: flex; background: #fff; color: #161616; font: 600 13px/1 system-ui; border-radius: 8px; box-shadow: 0 2px 10px rgb(0 0 0 / .28); overflow: hidden; }
+.switcher a { padding: 11px 12px; text-decoration: none; color: inherit; }
+.switcher a:hover { background: #e9e9e9; }
+@media (prefers-reduced-motion: reduce) { .d *, .d *::before, .d *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+@media print { .switcher, .stage, .nav, .act { display: none !important; } }

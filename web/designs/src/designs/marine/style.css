@@ -1,0 +1,25 @@
+.d-marine { --ink: #0e262d; --paper: #c3ced1; --accent: #f2b544; --display: 'Funnel Display Variable', sans-serif; --text: 'Funnel Display Variable', sans-serif; --sheet: #dfe6e7; --round: 0; }
+.d-marine .stage { position: fixed; }
+/* The page scrolls inside this sheet, and its lower edge dissolves, so lines rise out of the fog bank as you read. */
+.d-marine .sheet { position: fixed; inset: 0; z-index: 1; overflow-y: auto; padding: 15vh 7vw 48vh; mask-image: linear-gradient(transparent 4%, #000 12% 60%, transparent 76%); scroll-padding: 15vh 0 45vh; scrollbar-width: none; }
+.d-marine .sheet > * { max-width: 25em; }
+.d-marine .sheet h1, .d-marine .sheet p, .d-marine .todo { font-weight: 400; font-size: clamp(27px, 3.25vw, 54px); line-height: 1.19; letter-spacing: -.022em; }
+.d-marine .sheet h1 { font-size: clamp(42px, 5.9vw, 100px); line-height: 1; font-weight: 520; letter-spacing: -.04em; margin-bottom: .32em; max-width: 13em; text-wrap: balance; }
+.d-marine .todo + p, .d-marine .sheet p + p { margin-top: .62em; } .d-marine .word { display: inline-block; white-space: pre-wrap; } .d-marine .word:has(.name) { display: inline; }
+.d-marine .sheet strong { font-weight: 700; } .d-marine .sheet .quiet { font-size: clamp(20px, 1.8vw, 28px); }
+.d-marine .name { position: relative; display: inline-block; font-weight: 600; background: linear-gradient(currentColor, currentColor) 0 94% / 100% 2px no-repeat; } .d-marine .name:hover, .d-marine .name:focus-within { background: #f2b544; }
+.d-marine .name .move { position: absolute; inset: 0; width: 100%; opacity: 0; font-size: 16px; }
+.d-marine .tools { font-size: 17px; line-height: 1.45; letter-spacing: 0; font-weight: 400; }
+.d-marine .do, .d-marine .more { font-weight: 600; letter-spacing: inherit; background: linear-gradient(currentColor, currentColor) 0 94% / 100% 2px no-repeat; } .d-marine .do:hover:enabled, .d-marine .more:hover { background: #f2b544; } .d-marine .do.next { background: linear-gradient(#f2b544, #f2b544) 0 82% / 100% 42% no-repeat; } .d-marine .do.next:hover:enabled { background-size: 100% 100%; } .d-marine .do:disabled { font-weight: 400; background: none; opacity: .62; }
+.d-marine .todo { margin-bottom: 1em !important; }
+.d-marine .nav { position: relative; z-index: 3; display: flex; gap: 30px; align-items: center; padding: 26px 7vw; font-size: 18px; font-weight: 500; } .d-marine .nav .mark { display: none; } .d-marine .nav a { text-decoration: none; } .d-marine .nav a[aria-current] { font-weight: 700; } .d-marine .nav select { border: 0; background: none; font-weight: 500; margin-left: auto; } .d-marine .nav .out { margin-left: auto; } .d-marine .nav select + .out { margin-left: 0; }
+.d-marine .trip-acts { display: flex; gap: 30px; margin-top: 34px; font-size: 26px; } .d-marine .trip-acts .act { font-weight: 600; background: linear-gradient(currentColor, currentColor) 0 94% / 100% 2px no-repeat; } .d-marine .trip-acts .main { background: linear-gradient(#f2b544, #f2b544) 0 82% / 100% 42% no-repeat; }
+.d-marine .churches { margin-top: 44px !important; display: flex; gap: 26px; } .d-marine .churches [aria-pressed=true] { font-weight: 700; }
+
+/* The form is a sentence with two blanks in it. */
+.d-marine .signin { font-size: clamp(27px, 3.25vw, 54px); line-height: 1.5; letter-spacing: -.022em; } .d-marine .signin h2 { position: absolute; clip-path: inset(50%); } .d-marine .signin label { display: inline; } .d-marine .signin label + label::before { content: ' '; }
+.d-marine .signin input { width: 7.4em; border: 0; border-bottom: 2px solid var(--ink); background: none; padding: 0 .15em; margin: 0 .1em; font-weight: 600; letter-spacing: inherit; border-radius: 0; } .d-marine .signin input:focus { outline: 0; border-bottom-color: transparent; background: linear-gradient(#f2b544, #f2b544) 0 92% / 100% 5px no-repeat; }
+.d-marine .signin .act { display: block; margin-top: .45em; font-weight: 600; line-height: 1.2; background: linear-gradient(#f2b544, #f2b544) 0 82% / 100% 42% no-repeat; } .d-marine .signin .act:hover { background-size: 100% 100%; }
+.d-marine .sheet .signin .note, .d-marine .sheet .demo-as { font-size: 19px; letter-spacing: 0; line-height: 1.4; margin-top: 26px; } .d-marine .signin .bad { font-weight: 700; } .d-marine .demo-as button { text-decoration: underline; text-underline-offset: 4px; margin-right: 10px; font-weight: 600; }
+@media (max-width: 899px) { .d-marine .nav { padding: 16px 20px; gap: 16px; font-size: 16px; flex-wrap: wrap; } .d-marine .sheet { padding: 128px 20px 50vh; } .d-marine.on-login .sheet { padding-top: 90px; } .d-marine .sheet h1 { font-size: 44px; } }
+@media print { .d-marine .sheet { position: static; mask: none; } }

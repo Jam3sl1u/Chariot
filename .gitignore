@@ -7,3 +7,4 @@ service-account-key.json
 .DS_Store
 *.pem
 web/dist/
+web/designs/dist/
