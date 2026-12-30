@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { Point } from './geometry';
-import { NOISE, damp, seeded } from './scene';
+import { NOISE, damp, seeded, useStill } from './scene';
 
 /** Ruby, cobalt, amber, emerald, violet, turquoise: the pot-metal colours glaziers actually had. */
 export const DYES = ['#c4122f', '#1c46c9', '#f29a12', '#0b8259', '#7a2fa8', '#0f9db0', '#e2577d', '#8aa316'];
@@ -59,14 +59,14 @@ export function glassMaterial(seed: number, clear = false) {
 export interface PaneProps { poly: Point[]; color: string; lit: number; hot?: number; seed: number; sun?: Point; layer?: number; clear?: boolean; strip?: boolean; delay?: number; onOver?: () => void; onOut?: () => void; onPick?: () => void }
 export function Pane({ poly, color, lit, hot = 0, seed, sun = [0, 0], layer, clear = false, strip = false, delay = 0, onOver, onOut, onPick }: PaneProps) {
   const geometry = useMemo(() => (strip ? stripGeometry : paneGeometry)(poly), [poly, strip]); const material = useMemo(() => glassMaterial(seed, clear), [seed, clear]);
-  const target = useMemo(() => new THREE.Color(color), [color]); const mesh = useRef<THREE.Mesh>(null); const born = useRef<number>(undefined);
+  const target = useMemo(() => new THREE.Color(color), [color]); const mesh = useRef<THREE.Mesh>(null); const born = useRef<number>(undefined); const still = useStill();
   useEffect(() => () => { geometry.dispose(); }, [geometry]); useEffect(() => () => { material.dispose(); }, [material]);
   useEffect(() => { if (layer !== undefined) mesh.current?.layers.enable(layer); }, [layer]);
   useFrame(({ clock }, dt) => {
-    born.current ??= clock.elapsedTime; const u = material.uniforms; const on = clock.elapsedTime - born.current > delay;
+    born.current ??= clock.elapsedTime; const u = material.uniforms; const on = still || clock.elapsedTime - born.current > delay;
     // An unlit pane takes its colour at once; a lit one is re-dyed as you watch.
-    if (u.uLit.value < 0.05) u.uColor.value.copy(target); else u.uColor.value.lerp(target, 1 - Math.exp(-5 * dt));
-    u.uLit.value = damp(u.uLit.value, on ? lit : 0, 3.2, dt); u.uHot.value = damp(u.uHot.value, hot, 9, dt); u.uTime.value = clock.elapsedTime; u.uSun.value.set(sun[0], sun[1]);
+    if (still || u.uLit.value < 0.05) u.uColor.value.copy(target); else u.uColor.value.lerp(target, 1 - Math.exp(-5 * dt));
+    u.uLit.value = still ? lit : damp(u.uLit.value, on ? lit : 0, 3.2, dt); u.uHot.value = still ? hot : damp(u.uHot.value, hot, 9, dt); u.uTime.value = still ? 0 : clock.elapsedTime; u.uSun.value.set(sun[0], sun[1]);
   });
   return <mesh ref={mesh} geometry={geometry} material={material} onPointerOver={onOver && (event => { event.stopPropagation(); onOver(); })} onPointerOut={onOut} onClick={onPick && (event => { event.stopPropagation(); onPick(); })} />;
 }

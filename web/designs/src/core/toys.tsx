@@ -45,7 +45,7 @@ export function Peg({ to, color, label, plate, held, hot, lying, delay = 0, onDo
   const goal = useMemo(() => new THREE.Vector3(), []); const pull = useMemo(() => new THREE.Vector3(), []);
   useFrame(({ clock }, raw) => {
     const g = group.current; if (!g) return; start.current ??= clock.elapsedTime; if (clock.elapsedTime - start.current < delay) return;
-    goal.set(...(held ?? to)); if (still) { g.position.copy(goal); return; }
+    goal.set(...(held ?? to)); if (still) { g.position.copy(goal); g.rotation.z = lying ? Math.PI / 2 : 0; g.scale.setScalar(size * (hot || held ? 1.18 : 1)); return; }
     const flat = Math.hypot(goal.x - g.position.x, goal.z - g.position.z); if (!held) goal.y += Math.min(1.9, flat * 0.7);
     // On a moving car, the spring works relative to the car, so nobody gets left behind.
     const dt = Math.min(raw, 1 / 30); const drift = carrier?.v ?? 0; speed.current.x -= drift; pull.copy(goal).sub(g.position).multiplyScalar(held ? 420 : 120).addScaledVector(speed.current, held ? -38 : -15); speed.current.addScaledVector(pull, dt); const lean = speed.current.x; speed.current.x += drift; g.position.addScaledVector(speed.current, dt);

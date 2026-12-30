@@ -57,7 +57,7 @@ function Wheel({ petals, chosen, hot, spin, glow, names, mark, x, y, scale, wait
   const settle = (id: string, slow = 1.5) => { const g = wheel.current; const to = goal(id); if (!g || to === undefined) return; gsap.to(g.rotation, { z: g.rotation.z + turn(g.rotation.z, to), duration: still ? 0 : slow, ease: 'power3.inOut', overwrite: true }); };
   useEffect(() => { if (!spin) settle(chosen); return () => { if (wheel.current) gsap.killTweensOf(wheel.current.rotation); }; // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chosen, middle, spin]);
-  useFrame((_, dt) => { wall.uniforms.uGlow.value = THREE.MathUtils.damp(wall.uniforms.uGlow.value, glow, 1.5, dt); if (spin && wheel.current && !still) wheel.current.rotation.z -= dt * 0.045; });
+  useFrame((_, dt) => { wall.uniforms.uGlow.value = still ? glow : THREE.MathUtils.damp(wall.uniforms.uGlow.value, glow, 1.5, dt); if (spin && wheel.current && !still) wheel.current.rotation.z -= dt * 0.045; });
   // Turn the wheel by hand; it comes to rest on whichever car is nearest the text.
   const angle = (event: PointerEvent, box: DOMRect) => Math.atan2(-(event.clientY - box.top - (0.5 - y / 10) * box.height), event.clientX - box.left - (box.width / 2 + x / 10 * box.height));
   const grab = (event: ThreeEvent<PointerEvent>) => {

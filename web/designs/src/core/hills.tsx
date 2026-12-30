@@ -48,6 +48,6 @@ export function FarHills({ fog, shift = 0.27, scale = 0.42 }: { fog: number; shi
 export function Hills({ fog, shift = 0.27, lift = 0 }: { fog: number; shift?: number; lift?: number }) {
   const { size } = useThree(); const still = useStill();
   const material = useMemo(() => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, vertexShader: SCREEN, fragmentShader: FRAGMENT, uniforms: { uTime: { value: 20 }, uAspect: { value: 1 }, uFog: { value: 1.12 }, uLift: { value: 0 }, uShift: { value: shift } } }), [shift]);
-  useFrame((_, dt) => { const u = material.uniforms; u.uAspect.value = size.width / size.height; u.uFog.value = still ? fog : damp(u.uFog.value, fog, 0.75, dt); u.uLift.value = damp(u.uLift.value, lift, 2, dt); if (!still) u.uTime.value += Math.min(dt, 0.05); });
+  useFrame((_, dt) => { const u = material.uniforms; u.uAspect.value = size.width / size.height; u.uFog.value = still ? fog : damp(u.uFog.value, fog, 0.75, dt); u.uLift.value = still ? lift : damp(u.uLift.value, lift, 2, dt); if (!still) u.uTime.value += Math.min(dt, 0.05); });
   return <mesh material={material} frustumCulled={false} renderOrder={-10}><planeGeometry args={[2, 2]} /></mesh>;
 }

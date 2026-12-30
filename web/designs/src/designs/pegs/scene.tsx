@@ -25,19 +25,21 @@ const Floor = () => <mesh rotation-x={-Math.PI / 2} receiveShadow><planeGeometry
 
 /** The car park: cars along the back, everyone still waiting along the front. */
 export function PegBoard({ board }: { board: BoardView }) {
-  const wide = useWide(); const perRow = wide ? 5 : 2; const line = wide ? 10 : 5;
+  const wide = useWide(); const perRow = wide ? 5 : 2; const line = wide ? 10 : 4; const deep = wide ? 1.7 : 2.3;
   const [drag, setDrag] = useState<{ id: string; at: Spot; moved: boolean }>(); const [dropped, setDropped] = useState<{ id: string; car: string }>(); const [over, setOver] = useState('');
   useEffect(() => { setDropped(undefined); }, [board.cars, board.waiting]);
   const longest = Math.max(4.5, ...board.cars.map(car => carLength(Math.max(car.seats, car.riders.length))));
   const cars = useMemo(() => board.cars.map((car, i) => { const row = Math.floor(i / perRow); const inRow = Math.min(perRow, board.cars.length - row * perRow); return { car, seats: Math.max(car.seats, car.riders.length), x: (i % perRow - (inRow - 1) / 2) * GAP, z: -longest / 2 - row * (longest + 1.7) }; }), [board.cars, perRow, longest]);
   const rows = Math.ceil(board.cars.length / perRow) || 1; const queue = Math.ceil(board.waiting.length / line);
-  const top = -rows * (longest + 1.7) + 1; const bottom = 2.2 + queue * 1.7; const width = Math.max(wide ? 9 : 7, Math.min(perRow, board.cars.length) * GAP + 2.2, Math.min(line, board.waiting.length) * 1.3 + 1);
+  const top = -rows * (longest + 1.7) + 1; const bottom = 2.2 + queue * deep; const width = Math.max(wide ? 9 : 7, Math.min(perRow, board.cars.length) * GAP + 2.2, Math.min(line, board.waiting.length) * 1.3 + 1);
   // Angled stalls, noses toward you, so nobody hides behind the person in front.
   const inCar = (entry: (typeof cars)[number], spot: number): Spot => { const [x, y, z] = seatAt(spot, entry.seats); const a = -Math.PI / 2 + PARK; return [entry.x + x * Math.cos(a) + z * Math.sin(a), y, entry.z - x * Math.sin(a) + z * Math.cos(a)]; };
   const spots = new Map<string, { to: Spot; name: string }>();
-  board.waiting.forEach((person, i) => { const row = Math.floor(i / line); const inRow = Math.min(line, board.waiting.length - row * line); spots.set(person.id, { to: [(i % line - (inRow - 1) / 2) * 1.3, 0, 2.6 + row * 1.7], name: person.first }); });
+  board.waiting.forEach((person, i) => { const row = Math.floor(i / line); const inRow = Math.min(line, board.waiting.length - row * line); spots.set(person.id, { to: [(i % line - (inRow - 1) / 2) * (wide ? 1.3 : 1.75), 0, 2.6 + row * deep], name: person.first }); });
   cars.forEach(entry => entry.car.riders.forEach((person, i) => spots.set(person.id, { to: inCar(entry, i + 1), name: person.first })));
   if (dropped && spots.has(dropped.id)) { const entry = cars.find(item => item.car.id === dropped.car); const free = entry?.car.riders.length ?? 0; if (entry) spots.get(dropped.id)!.to = inCar(entry, free + 1); }
+  // On a phone the names in a car would cover each other, and the list below has them, so only the peg you touch is named.
+  const queued = new Set(board.waiting.map(person => person.id)); const named = (id: string) => wide || queued.has(id) || id === board.picked || id === over || id === drag?.id;
   const nearest = (at: Spot) => cars.find(entry => Math.abs(entry.x - at[0]) < GAP / 2 && Math.abs(entry.z - at[2]) < longest / 2 + 0.6);
   const target = drag?.moved ? nearest(drag.at) : undefined;
   const release = () => {
@@ -56,7 +58,7 @@ export function PegBoard({ board }: { board: BoardView }) {
         <ToyCar color={paint(entry.car.index)} seats={entry.seats} filled={entry.car.riders.length} />
       </Parked>)}
       {cars.map(entry => <Peg key={`driver-${entry.car.id}`} to={inCar(entry, 0)} color={new THREE.Color(paint(entry.car.index)).lerp(new THREE.Color('#2b0512'), 0.35).getStyle()} delay={0.2} plate label={`${entry.car.first}, ${entry.car.free ? `${entry.car.free} free` : 'full'}`} />)}
-      {[...spots].map(([id, spot], i) => <Peg key={id} to={spot.to} held={drag?.id === id && drag.moved ? drag.at : null} hot={board.picked === id || over === id} delay={0.25 + i * 0.035} color={board.picked === id ? YOU : IVORY} label={spot.name}
+      {[...spots].map(([id, spot], i) => <Peg key={id} to={spot.to} held={drag?.id === id && drag.moved ? drag.at : null} hot={board.picked === id || over === id} delay={0.25 + i * 0.035} color={board.picked === id ? YOU : IVORY} label={named(id) ? spot.name : undefined}
         onDown={event => { event.stopPropagation(); if (!board.published && !board.busy) setDrag({ id, at: [event.point.x, 1.5, event.point.z], moved: false }); }} onOver={() => setOver(id)} onOut={() => setOver('')} />)}
     </Stage>
   );

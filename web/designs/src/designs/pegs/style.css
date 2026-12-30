@@ -46,5 +46,5 @@
   .d-pegs .nav { padding: 14px 18px; gap: 14px; font-size: 16px; flex-wrap: wrap; } .d-pegs .nav .mark { display: none; }
   .d-pegs.on-login .stage { height: 52svh; } .d-pegs.on-login h1 span { top: .1em; } .d-pegs .signin { position: relative; right: auto; bottom: auto; margin: 0 20px 80px; top: 50svh; translate: 0 0; } .d-pegs.on-login .box { padding-bottom: 54svh; }
   .d-pegs .say { width: auto; margin: 0 20px; padding-top: 46svh; padding-bottom: 90px; } .d-pegs .ride .stage { inset: 40px 0 auto; height: 48svh; }
-  .d-pegs .table { height: 74svh; } .d-pegs .score { left: 18px; } .d-pegs .table .acts { left: 18px; right: 18px; justify-content: start; gap: 8px; } .d-pegs .act { padding: 11px 17px; font-size: 16px; } .d-pegs .roster { padding: 36px 20px 100px; border-radius: 34px 34px 0 0; }
+  .d-pegs .table { height: 92svh; } .d-pegs .table .stage { inset: 0 0 124px; } .d-pegs .tag { font-size: 12px; padding: 3px 5px 4px; } .d-pegs .score { left: 18px; } .d-pegs .table .acts { left: 18px; right: 18px; justify-content: start; gap: 8px; } .d-pegs .act { padding: 11px 17px; font-size: 16px; } .d-pegs .roster { padding: 36px 20px 100px; border-radius: 34px 34px 0 0; }
 }
